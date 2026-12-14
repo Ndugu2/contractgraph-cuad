@@ -113,7 +113,9 @@ npm run dev
 
 Open `http://localhost:5173`. The demo is intentionally independent of live
 credentials unless the API is running; configure HydraDB and OpenAI values in
-`.env` before asking questions.
+`.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
+`.docx`, and legacy `.doc`. Legacy `.doc` extraction uses `antiword` or
+LibreOffice when installed; otherwise save the document as `.docx` or PDF.
 
 ## Commercial workflow
 

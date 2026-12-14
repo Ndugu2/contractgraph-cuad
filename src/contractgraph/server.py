@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .app import review_contract_text
+from .extraction import extract_text
 
 
 class ReviewRequest(BaseModel):
@@ -26,6 +27,18 @@ app.add_middleware(
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)) -> dict[str, str]:
+    try:
+        text = extract_text(file.filename or "contract", await file.read())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "contract_name": (file.filename or "Uploaded contract").rsplit(".", 1)[0],
+        "contract_text": text,
+    }
 
 
 @app.post("/api/review")

@@ -150,12 +150,27 @@ function App() {
     const file = event.target.files?.[0];
     if (!file) return;
     const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["txt", "md"].includes(extension)) {
-      setUploadError("Please upload a .txt or .md text file.");
+    if (!["txt", "md", "pdf", "doc", "docx"].includes(extension)) {
+      setUploadError("Please upload a .txt, .md, .pdf, .doc, or .docx file.");
       event.target.value = "";
       return;
     }
     setUploadError("");
+    if (["pdf", "doc", "docx"].includes(extension)) {
+      const form = new FormData();
+      form.append("file", file);
+      fetch("/api/upload", { method: "POST", body: form })
+        .then(async (response) => {
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.detail || "Upload failed");
+          setContractName(payload.contract_name);
+          setContractText(payload.contract_text);
+          setUploadedContract(true);
+        })
+        .catch((error) => setUploadError(error.message))
+        .finally(() => { event.target.value = ""; });
+      return;
+    }
     file.text()
       .then((text) => {
         if (!text.trim()) {
@@ -209,7 +224,7 @@ function App() {
             <button className="upload-button" onClick={() => fileRef.current?.click()}>
               <Upload size={16} /> Upload contract
             </button>
-            <input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={uploadContract} />
+            <input ref={fileRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,text/plain,text/markdown,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={uploadContract} />
             <button className="icon-button" aria-label="More options">
               <ChevronDown size={17} />
             </button>

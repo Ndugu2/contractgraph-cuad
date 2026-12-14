@@ -1,4 +1,5 @@
 import asyncio
+from docx import Document
 
 import numpy as np
 import pytest
@@ -7,11 +8,33 @@ from contractgraph.app import review_contract_text
 from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
 from contractgraph.engine import ClauseSpan, CostRates, EngineConfig
 from contractgraph.evaluate import _graph_work_report, run_evaluation
+from contractgraph.extraction import extract_text
 
 
 def test_review_contract_text_rejects_empty_input():
     with pytest.raises(ValueError, match="contract text is empty"):
         asyncio.run(review_contract_text("   ", "agreement.txt", "What is the term?"))
+
+
+def test_extract_text_supports_plain_text_formats():
+    assert extract_text("contract.txt", b"Term: 12 months") == "Term: 12 months"
+    assert extract_text("contract.md", b"# Term\n12 months") == "# Term\n12 months"
+
+
+def test_extract_text_supports_docx(tmp_path):
+    source = tmp_path / "contract.docx"
+    document = Document()
+    document.add_paragraph("Termination notice is 30 days.")
+    document.save(source)
+    assert (
+        extract_text(source.name, source.read_bytes())
+        == "Termination notice is 30 days."
+    )
+
+
+def test_extract_text_rejects_unknown_formats():
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        extract_text("contract.csv", b"term,value")
 
 
 def test_graph_work_report_counts_relationship_outputs():
