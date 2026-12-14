@@ -3,8 +3,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
+import socket
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
@@ -36,14 +39,52 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ask.add_argument("--contract", type=Path, required=True, help="UTF-8 contract text file")
     ask.add_argument("--question", required=True, help="question to ask about the contract")
+    subparsers.add_parser(
+        "preflight",
+        help="check local credentials and HydraDB connectivity before evaluation",
+    )
     return parser
+
+
+def _preflight() -> dict[str, object]:
+    required = (
+        "HYDRADB_TOKEN",
+        "OPENAI_API_KEY",
+        "OPENAI_INPUT_USD_PER_MILLION",
+        "OPENAI_OUTPUT_USD_PER_MILLION",
+        "OPENAI_EMBEDDING_USD_PER_MILLION",
+    )
+    missing = [key for key in required if not os.environ.get(key)]
+    uri = os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:17687")
+    parsed = urlparse(uri)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 17687
+    hydradb_reachable = False
+    hydradb_error = ""
+    try:
+        with socket.create_connection((host, port), timeout=3):
+            hydradb_reachable = True
+    except OSError as exc:
+        hydradb_error = str(exc)
+    return {
+        "ready": not missing and hydradb_reachable,
+        "missing_environment": missing,
+        "hydradb": {
+            "uri": uri,
+            "reachable": hydradb_reachable,
+            "error": hydradb_error or None,
+        },
+    }
 
 
 def main() -> None:
     load_dotenv()
     args = build_parser().parse_args()
     try:
-        if args.command == "eval":
+        if args.command == "preflight":
+            result = _preflight()
+            suffix = ""
+        elif args.command == "eval":
             report = asyncio.run(
                 run_evaluation(
                     limit_questions=args.limit_questions,
@@ -61,6 +102,8 @@ def main() -> None:
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if suffix:
         print(suffix)
+    if args.command == "preflight" and not result["ready"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

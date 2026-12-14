@@ -4,7 +4,10 @@ else
 PYTHON ?= .venv/bin/python
 endif
 
-.PHONY: eval smoke test
+.PHONY: eval smoke test preflight
+
+preflight:
+	$(PYTHON) -m contractgraph.cli preflight
 
 eval:
 	$(PYTHON) -m contractgraph.cli eval

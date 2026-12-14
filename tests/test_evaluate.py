@@ -6,12 +6,33 @@ import pytest
 from contractgraph.app import review_contract_text
 from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
 from contractgraph.engine import ClauseSpan, CostRates, EngineConfig
-from contractgraph.evaluate import run_evaluation
+from contractgraph.evaluate import _graph_work_report, run_evaluation
 
 
 def test_review_contract_text_rejects_empty_input():
     with pytest.raises(ValueError, match="contract text is empty"):
         asyncio.run(review_contract_text("   ", "agreement.txt", "What is the term?"))
+
+
+def test_graph_work_report_counts_relationship_outputs():
+    answers = {
+        "q1": {
+            "contractgraph": {
+                "path": ["Party -[OWES]-> Service"],
+                "evidence": [{"index": 1, "text": "obligation"}],
+            }
+        },
+        "q2": {
+            "contractgraph": {
+                "path": [],
+                "evidence": [],
+            }
+        },
+    }
+    report = _graph_work_report(answers)
+    assert report["questions_with_relationship_paths"] == 1
+    assert report["questions_with_relationship_paths_fraction"] == 0.5
+    assert report["mean_relationships_per_answer"] == 0.5
 
 
 class FakeStore:

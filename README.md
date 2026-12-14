@@ -44,6 +44,12 @@ use current provider pricing. The graph and vector answer calls share
 one-time cost and latency of indexing are shown separately and amortized over
 the evaluated questions.
 
+Before evaluating, verify local setup:
+
+```powershell
+make preflight
+```
+
 Start HydraDB using the documented local setup in the repository's
 `AGENTS.md`, then run:
 
@@ -126,3 +132,8 @@ authentication.
 **Initial pilot and pricing hypothesis:** 14-day pilot for 5 users and 100
 contracts, followed by a 2,000-dollar-per-month team subscription. Validate
 time saved and reviewer acceptance before scaling.
+
+**Market evidence status:** no interviews or pilot commitments are claimed.
+Use [docs/customer-discovery.md](docs/customer-discovery.md) to record source,
+date, role, pain, current workflow, willingness-to-pay evidence, and next
+commitment for every prospect conversation.

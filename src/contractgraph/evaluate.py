@@ -96,6 +96,32 @@ def _comparison(
     }
 
 
+def _graph_work_report(
+    answers: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    path_counts = [
+        len(answer["contractgraph"]["path"])
+        for answer in answers.values()
+    ]
+    questions_with_paths = sum(count > 0 for count in path_counts)
+    evidence_counts = [
+        len(answer["contractgraph"]["evidence"])
+        for answer in answers.values()
+    ]
+    return {
+        "questions_with_relationship_paths": questions_with_paths,
+        "questions_with_relationship_paths_fraction": (
+            questions_with_paths / len(answers) if answers else 0.0
+        ),
+        "mean_relationships_per_answer": (
+            sum(path_counts) / len(path_counts) if path_counts else 0.0
+        ),
+        "mean_evidence_items_per_answer": (
+            sum(evidence_counts) / len(evidence_counts) if evidence_counts else 0.0
+        ),
+    }
+
+
 async def run_evaluation(
     *,
     limit_questions: int = 0,
@@ -302,6 +328,7 @@ async def run_evaluation(
                     ),
                 },
             ),
+            "graph_work": _graph_work_report(evidence_by_question),
             "answers": evidence_by_question,
         }
     finally:
