@@ -130,6 +130,9 @@ async def run_evaluation(
     config: EngineConfig | None = None,
 ) -> dict[str, Any]:
     config = config or load_config()
+    rates = config.rates
+    if rates is None:
+        raise ValueError("Provider pricing rates are required to run an evaluation")
     test_set = test_set or load_test_set()
     questions = list(test_set.questions)
     if limit_questions:
@@ -214,10 +217,10 @@ async def run_evaluation(
                     "path": graph_path,
                     "latency_ms": graph_latency,
                     "usage": graph_usage.as_dict(),
-                    "runtime_cost_usd": _cost(graph_usage, config.rates),
+                    "runtime_cost_usd": _cost(graph_usage, rates),
                     "amortized_cost_usd": (
-                        _cost(graph_usage, config.rates)
-                        + _cost(graph_index_usage, config.rates) / len(questions)
+                        _cost(graph_usage, rates)
+                        + _cost(graph_index_usage, rates) / len(questions)
                     ),
                 },
                 "vector_rag": {
@@ -226,10 +229,10 @@ async def run_evaluation(
                     "path": [],
                     "latency_ms": vector_latency,
                     "usage": vector_usage.as_dict(),
-                    "runtime_cost_usd": _cost(vector_usage, config.rates),
+                    "runtime_cost_usd": _cost(vector_usage, rates),
                     "amortized_cost_usd": (
-                        _cost(vector_usage, config.rates)
-                        + _cost(vector_index_usage, config.rates) / len(questions)
+                        _cost(vector_usage, rates)
+                        + _cost(vector_index_usage, rates) / len(questions)
                     ),
                 },
             }
@@ -250,9 +253,9 @@ async def run_evaluation(
                 "same_contract_scope": True,
                 "indexed_text_excludes_gold_annotations": True,
                 "pricing_usd_per_million_tokens": {
-                    "input": config.rates.input_per_million,
-                    "output": config.rates.output_per_million,
-                    "embedding": config.rates.embedding_per_million,
+                    "input": rates.input_per_million,
+                    "output": rates.output_per_million,
+                    "embedding": rates.embedding_per_million,
                 },
                 "cost_basis": (
                     "Provider-reported usage tokens; one-time graph extraction/vector "
@@ -274,7 +277,7 @@ async def run_evaluation(
                     graph_index_usage,
                     graph_index_ms,
                     latencies["contractgraph"],
-                    config.rates,
+                    rates,
                     len(questions),
                 ),
                 "vector_rag": _system_summary(
@@ -284,7 +287,7 @@ async def run_evaluation(
                     vector_index_usage,
                     vector_index_ms,
                     latencies["vector_rag"],
-                    config.rates,
+                    rates,
                     len(questions),
                 ),
             },
@@ -297,8 +300,8 @@ async def run_evaluation(
                         gold, predictions["contractgraph"]
                     )},
                     "mean_cost_per_question_usd": (
-                        _cost(graph_index_usage, config.rates)
-                        + _cost(runtime_usage["contractgraph"], config.rates)
+                        _cost(graph_index_usage, rates)
+                        + _cost(runtime_usage["contractgraph"], rates)
                     )
                     / len(questions),
                     "mean_online_latency_ms": (
@@ -316,8 +319,8 @@ async def run_evaluation(
                         gold, predictions["vector_rag"]
                     )},
                     "mean_cost_per_question_usd": (
-                        _cost(vector_index_usage, config.rates)
-                        + _cost(runtime_usage["vector_rag"], config.rates)
+                        _cost(vector_index_usage, rates)
+                        + _cost(runtime_usage["vector_rag"], rates)
                     )
                     / len(questions),
                     "mean_online_latency_ms": (

@@ -25,42 +25,47 @@ benchmark result.
 ## Requirements
 
 - Python 3.10+
-- A running HydraDB Bolt endpoint and its token
+- Docker Desktop for the local HydraDB setup, or a reachable HydraDB endpoint
 - An OpenAI API key with access to the configured answer and embedding models
-- Current per-token prices from the provider, entered explicitly in `.env`
+- Current per-token prices from the provider for benchmark evaluation
 
-From the repository root, create the locked isolated environment and install
-this subproject:
+From the project root, install the environment and make a local configuration:
 
 ```powershell
-uv sync --project hackathon/contractgraph-cuad --extra dev
-Copy-Item hackathon/contractgraph-cuad/.env.example hackathon/contractgraph-cuad/.env
+uv sync --extra dev
+Copy-Item .env.example .env
+.\tools\start-hydradb.ps1
+notepad .env
 ```
 
-Set the endpoint, token, API key, and all three cost rates in
-`hackathon/contractgraph-cuad/.env`. Rates are not hard-coded: the report must
-use current provider pricing. The graph and vector answer calls share
-`OPENAI_MODEL`; indexing calls and embedding calls are included in usage. The
-one-time cost and latency of indexing are shown separately and amortized over
-the evaluated questions.
+The local HydraDB script starts a loopback-only development container using
+the default local token in `.env.example`. Docker Desktop must be running.
+Create an OpenAI API key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
+and paste it into `OPENAI_API_KEY` in `.env`; do not share it in chat or commit
+the file. Interactive contract review needs the HydraDB token and OpenAI key,
+but not pricing rates. For benchmark evaluation, set all three rates from the
+provider's current published pricing. Graph and vector answer calls share
+`OPENAI_MODEL`; indexing and embedding calls are included in usage. One-time
+index cost and latency are reported separately and amortized over evaluated
+questions.
 
 Before evaluating, verify local setup:
 
 ```powershell
-make preflight
+uv run python -m contractgraph.cli preflight
 ```
 
-Start HydraDB using the documented local setup in the repository's
-`AGENTS.md`, then run:
+To run the interactive app after entering the API key:
 
 ```powershell
-Set-Location hackathon/contractgraph-cuad
-make test
-make smoke
-make eval
+Set-Location frontend
+npm install
+npm run start
 ```
 
-If GNU Make is unavailable, run the same targets with `uv run`:
+This starts the API and frontend together. Open `http://localhost:5173`.
+
+To test and run benchmark evaluation:
 
 ```powershell
 uv run python -m pytest

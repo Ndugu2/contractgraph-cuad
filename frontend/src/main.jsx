@@ -137,9 +137,10 @@ function App() {
         });
       })
       .catch((error) => {
+        const apiUnavailable = error instanceof TypeError;
         setAnswer({
-          answer: error instanceof TypeError ? API_UNAVAILABLE : error.message,
-          confidence: "Backend unavailable",
+          answer: apiUnavailable ? API_UNAVAILABLE : error.message,
+          confidence: apiUnavailable ? "Backend unavailable" : "Configuration needed",
           citation: "Check API setup",
           passages: [],
           graphPath: [],

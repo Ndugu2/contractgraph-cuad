@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "start": "concurrently --kill-others --names api,web \"uv run --project .. uvicorn contractgraph.server:app --reload --port 8000\" \"npm:dev\"",
+    "start": "concurrently --kill-others --names api,web \"uv run --project .. uvicorn contractgraph.server:app --reload --reload-dir ../src/contractgraph --port 8000\" \"npm:dev\"",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

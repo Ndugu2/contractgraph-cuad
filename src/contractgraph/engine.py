@@ -11,6 +11,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 from selfgraph import SelfGraph
 from selfgraph.stores.hydradb import HydraDBStore
+from dotenv import load_dotenv
 
 from .chunking import Passage, split_contract
 from .dataset import ClauseQuestion, Contract
@@ -58,32 +59,48 @@ class EngineConfig:
     api_key: str
     answer_model: str
     embedding_model: str
-    rates: CostRates
+    rates: CostRates | None
 
 
-def load_config() -> EngineConfig:
+def load_config(*, require_rates: bool = True) -> EngineConfig:
+    load_dotenv()
     required = ("HYDRADB_TOKEN", "OPENAI_API_KEY")
     missing = [key for key in required if not os.environ.get(key)]
     if missing:
         raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
-    rates: dict[str, float] = {}
-    for key in (
+    rate_keys = (
         "OPENAI_INPUT_USD_PER_MILLION",
         "OPENAI_OUTPUT_USD_PER_MILLION",
         "OPENAI_EMBEDDING_USD_PER_MILLION",
-    ):
-        value = os.environ.get(key)
-        if value is None:
-            raise ValueError(f"{key} must be set using the provider's current published pricing")
-        try:
-            rate = float(value)
-        except ValueError as exc:
-            raise ValueError(f"{key} must be a non-negative number") from exc
-        if not math.isfinite(rate) or rate < 0:
-            raise ValueError(f"{key} must be a non-negative finite number")
-        rates[key] = rate
+    )
+    rate_values = {key: os.environ.get(key, "").strip() for key in rate_keys}
+    configured_rates = [bool(value) for value in rate_values.values()]
+    if any(configured_rates) and not all(configured_rates):
+        raise ValueError("Set all three provider pricing rates or leave all three blank")
+    if require_rates and not all(configured_rates):
+        raise ValueError(
+            "All three provider pricing rates must be set using current published "
+            "pricing before evaluation"
+        )
+
+    rates = None
+    if all(configured_rates):
+        parsed_rates: dict[str, float] = {}
+        for key, value in rate_values.items():
+            try:
+                rate = float(value)
+            except ValueError as exc:
+                raise ValueError(f"{key} must be a non-negative number") from exc
+            if not math.isfinite(rate) or rate < 0:
+                raise ValueError(f"{key} must be a non-negative finite number")
+            parsed_rates[key] = rate
+        rates = CostRates(
+            input_per_million=parsed_rates["OPENAI_INPUT_USD_PER_MILLION"],
+            output_per_million=parsed_rates["OPENAI_OUTPUT_USD_PER_MILLION"],
+            embedding_per_million=parsed_rates["OPENAI_EMBEDDING_USD_PER_MILLION"],
+        )
     return EngineConfig(
-        uri=os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:17687"),
+        uri=os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:7687"),
         username=os.environ.get("HYDRADB_USER", "neo4j"),
         token=os.environ["HYDRADB_TOKEN"],
         api_key=os.environ["OPENAI_API_KEY"],
@@ -91,11 +108,7 @@ def load_config() -> EngineConfig:
         embedding_model=os.environ.get(
             "OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"
         ),
-        rates=CostRates(
-            input_per_million=rates["OPENAI_INPUT_USD_PER_MILLION"],
-            output_per_million=rates["OPENAI_OUTPUT_USD_PER_MILLION"],
-            embedding_per_million=rates["OPENAI_EMBEDDING_USD_PER_MILLION"],
-        ),
+        rates=rates,
     )
 
 

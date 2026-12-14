@@ -1,4 +1,5 @@
 .env
+.hydradb/
 .venv/
 .cache/
 data/

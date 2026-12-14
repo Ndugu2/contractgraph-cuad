@@ -26,7 +26,7 @@ async def review_contract(
 ) -> dict[str, Any]:
     if not question_text.strip():
         raise ValueError("question must not be empty")
-    config = config or load_config()
+    config = config or load_config(require_rates=False)
     text = contract_path.read_text(encoding="utf-8")
     if not text.strip():
         raise ValueError("contract file is empty")
@@ -44,7 +44,7 @@ async def review_contract_text(
         raise ValueError("question must not be empty")
     if not text.strip():
         raise ValueError("contract text is empty")
-    config = config or load_config()
+    config = config or load_config(require_rates=False)
     contract = Contract(contract_name, (text,))
     passages_by_contract, _ = passages_for([contract])
     question = ClauseQuestion(
@@ -73,6 +73,7 @@ async def review_contract_text(
         query_ms = (time.perf_counter() - query_started) * 1000
     finally:
         await store.close()
+    rates = config.rates
     return {
         "contract": contract.title,
         "question": question_text,
@@ -82,9 +83,13 @@ async def review_contract_text(
         "index_latency_ms": index_ms,
         "query_latency_ms": query_ms,
         "usage": usage.as_dict(),
-        "estimated_cost_usd": usage.cost(
-            config.rates.input_per_million,
-            config.rates.output_per_million,
-            config.rates.embedding_per_million,
+        "estimated_cost_usd": (
+            usage.cost(
+                rates.input_per_million,
+                rates.output_per_million,
+                rates.embedding_per_million,
+            )
+            if rates
+            else None
         ),
     }

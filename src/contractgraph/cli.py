@@ -55,10 +55,10 @@ def _preflight() -> dict[str, object]:
         "OPENAI_EMBEDDING_USD_PER_MILLION",
     )
     missing = [key for key in required if not os.environ.get(key)]
-    uri = os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:17687")
+    uri = os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:7687")
     parsed = urlparse(uri)
     host = parsed.hostname or "127.0.0.1"
-    port = parsed.port or 17687
+    port = parsed.port or 7687
     hydradb_reachable = False
     hydradb_error = ""
     try:
