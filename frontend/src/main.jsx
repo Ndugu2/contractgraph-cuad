@@ -104,24 +104,44 @@ function App() {
     setQuestion(selected);
     setMobileChat(true);
     setSearching(true);
-    window.setTimeout(() => {
-      setAnswer(
-        ANSWERS[selected] || {
-          answer: `The graph found provisions related to "${selected}" and linked them to the contract parties, term, and risk clauses.`,
-          confidence: "Review needed",
-          citation: "Page 1 · Graph retrieval",
-          passages: [
-            {
-              title: "Relevant Contract Text",
-              text: contractText,
-              page: "Page 1",
-              section: "Multiple sections",
-            },
-          ],
-        }
-      );
-      setSearching(false);
-    }, 650);
+    fetch("/api/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contract_name: contractName,
+        contract_text: contractText,
+        question: selected,
+      }),
+    })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "Review failed");
+        const spans = payload.answers || [];
+        setAnswer({
+          answer: spans.length
+            ? spans.map((span) => span.text).join(" ")
+            : "No supporting clause was found.",
+          confidence: spans.length ? "Graph-backed answer" : "No evidence found",
+          citation: `${spans.length} cited span${spans.length === 1 ? "" : "s"}`,
+          passages: (payload.evidence || []).slice(0, 5).map((item, index) => ({
+            title: `Evidence ${index + 1}`,
+            text: item.text,
+            page: "Contract text",
+            section: item.kind || "Clause",
+          })),
+          graphPath: payload.graph_path || [],
+        });
+      })
+      .catch((error) => {
+        setAnswer({
+          answer: error.message,
+          confidence: "Backend unavailable",
+          citation: "Check API setup",
+          passages: [],
+          graphPath: [],
+        });
+      })
+      .finally(() => setSearching(false));
   };
 
   const uploadContract = (event) => {
@@ -172,7 +192,7 @@ function App() {
             <button className="upload-button" onClick={() => fileRef.current?.click()}>
               <Upload size={16} /> Upload contract
             </button>
-            <input ref={fileRef} type="file" accept=".txt,.md,.pdf" hidden onChange={uploadContract} />
+            <input ref={fileRef} type="file" accept=".txt,.md" hidden onChange={uploadContract} />
             <button className="icon-button" aria-label="More options">
               <ChevronDown size={17} />
             </button>
@@ -293,13 +313,18 @@ function App() {
                       <GitBranch size={16} />
                       <strong>Relationship path</strong>
                     </div>
-                    <div className="path-flow">
-                      <span>Agreement</span>
-                      <i />
-                      <span>{activeSection.replace(" Clause", "")}</span>
-                      <i />
-                      <span>Termination</span>
-                    </div>
+                    {answer.graphPath?.length ? (
+                      <div className="path-flow">
+                        {answer.graphPath.slice(0, 3).map((step, index) => (
+                          <React.Fragment key={step}>
+                            {index > 0 && <i />}
+                            <span>{step}</span>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="path-flow"><span>Relationship unavailable</span></div>
+                    )}
                   </div>
                 </>
               )}

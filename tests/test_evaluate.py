@@ -3,9 +3,15 @@ import asyncio
 import numpy as np
 import pytest
 
+from contractgraph.app import review_contract_text
 from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
 from contractgraph.engine import ClauseSpan, CostRates, EngineConfig
 from contractgraph.evaluate import run_evaluation
+
+
+def test_review_contract_text_rejects_empty_input():
+    with pytest.raises(ValueError, match="contract text is empty"):
+        asyncio.run(review_contract_text("   ", "agreement.txt", "What is the term?"))
 
 
 class FakeStore:

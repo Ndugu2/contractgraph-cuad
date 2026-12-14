@@ -8,10 +8,12 @@ version = "0.1.0"
 description = "Evidence-grounded contract review with HydraDB and SelfGraph"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115,<1",
     "numpy>=2.1,<3",
     "openai>=1.68,<4",
     "python-dotenv>=1.0,<2",
     "selfgraph>=0.3,<0.4",
+    "uvicorn>=0.34,<1",
 ]
 
 [project.scripts]

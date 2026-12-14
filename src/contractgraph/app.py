@@ -30,7 +30,22 @@ async def review_contract(
     text = contract_path.read_text(encoding="utf-8")
     if not text.strip():
         raise ValueError("contract file is empty")
-    contract = Contract(contract_path.name, (text,))
+    return await review_contract_text(text, contract_path.name, question_text, config=config)
+
+
+async def review_contract_text(
+    text: str,
+    contract_name: str,
+    question_text: str,
+    *,
+    config: EngineConfig | None = None,
+) -> dict[str, Any]:
+    if not question_text.strip():
+        raise ValueError("question must not be empty")
+    if not text.strip():
+        raise ValueError("contract text is empty")
+    config = config or load_config()
+    contract = Contract(contract_name, (text,))
     passages_by_contract, _ = passages_for([contract])
     question = ClauseQuestion(
         question_id=f"{contract.title}__interactive",

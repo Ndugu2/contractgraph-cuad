@@ -93,16 +93,36 @@ Contract Review*, NeurIPS 2021, https://arxiv.org/abs/2103.06268.
 
 ## React demo
 
-The included frontend is a local interactive contract-review prototype. It
-supports contract upload, suggested questions, custom questions, highlighted
-clause sections, evidence cards, and a relationship-path view.
+The included frontend is a live local contract-review demo. It supports
+contract upload, suggested questions, custom questions, highlighted clause
+sections, evidence cards, and the relationship path returned by SelfGraph.
 
 ```powershell
-cd hackathon/contractgraph-cuad/frontend
+Set-Location hackathon/contractgraph-cuad
+uv run uvicorn contractgraph.server:app --reload --port 8000
+cd frontend
 npm install
 npm run dev
 ```
 
 Open `http://localhost:5173`. The demo is intentionally independent of live
-credentials and uses a built-in contract until a connected backend replaces
-the sample-answer adapter.
+credentials unless the API is running; configure HydraDB and OpenAI values in
+`.env` before asking questions.
+
+## Commercial workflow
+
+**Primary buyer:** commercial counsel, legal operations leads, and procurement
+teams reviewing supplier, SaaS, NDA, and services agreements.
+
+**Urgent workflow:** identify renewal, termination, indemnity, liability,
+governing-law, confidentiality, and payment clauses across a contract set,
+with every extracted span tied to source text and relationship evidence.
+
+**Wedge:** a repeatable clause-review export for small legal teams that must
+produce a first-pass review with citations. Enterprise pilots can replace the
+built-in contract and static demo flow with document repositories and tenant
+authentication.
+
+**Initial pilot and pricing hypothesis:** 14-day pilot for 5 users and 100
+contracts, followed by a 2,000-dollar-per-month team subscription. Validate
+time saved and reviewer acceptance before scaling.
