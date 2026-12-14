@@ -51,6 +51,8 @@ const QUESTIONS = [
   "Which clauses impose confidentiality obligations?",
   "Which clauses relate to indemnification?",
 ];
+const API_UNAVAILABLE =
+  "Cannot reach the ContractGraph API. Start it from the project folder with: uv run uvicorn contractgraph.server:app --reload --port 8000";
 
 const ANSWERS = {
   "What is the termination notice period?": {
@@ -136,7 +138,7 @@ function App() {
       })
       .catch((error) => {
         setAnswer({
-          answer: error.message,
+          answer: error instanceof TypeError ? API_UNAVAILABLE : error.message,
           confidence: "Backend unavailable",
           citation: "Check API setup",
           passages: [],
@@ -167,7 +169,9 @@ function App() {
           setContractText(payload.contract_text);
           setUploadedContract(true);
         })
-        .catch((error) => setUploadError(error.message))
+        .catch((error) => setUploadError(
+          error instanceof TypeError ? API_UNAVAILABLE : error.message
+        ))
         .finally(() => { event.target.value = ""; });
       return;
     }

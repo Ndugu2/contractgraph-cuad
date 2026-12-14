@@ -116,6 +116,8 @@ credentials unless the API is running; configure HydraDB and OpenAI values in
 `.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
 `.docx`, and legacy `.doc`. Legacy `.doc` extraction uses `antiword` or
 LibreOffice when installed; otherwise save the document as `.docx` or PDF.
+Keep the API command running in its own terminal; if the UI reports that it
+cannot reach the API, start that command and retry the upload.
 
 ## Commercial workflow
 
