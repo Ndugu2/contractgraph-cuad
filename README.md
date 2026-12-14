@@ -116,6 +116,8 @@ live credentials unless the API is running; configure HydraDB and OpenAI
 values in `.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
 `.docx`, and legacy `.doc`. Legacy `.doc` extraction uses `antiword` or
 LibreOffice when installed; otherwise save the document as `.docx` or PDF.
+PDFs must contain selectable text. Scanned/image-only PDFs need OCR applied
+before upload.
 
 ## Commercial workflow
 

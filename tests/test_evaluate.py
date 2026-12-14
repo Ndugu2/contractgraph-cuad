@@ -1,8 +1,10 @@
 import asyncio
-from docx import Document
+from io import BytesIO
 
+from docx import Document
 import numpy as np
 import pytest
+from pypdf import PdfWriter
 
 from contractgraph.app import review_contract_text
 from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
@@ -35,6 +37,16 @@ def test_extract_text_supports_docx(tmp_path):
 def test_extract_text_rejects_unknown_formats():
     with pytest.raises(ValueError, match="Unsupported file type"):
         extract_text("contract.csv", b"term,value")
+
+
+def test_extract_text_explains_scanned_or_empty_pdf():
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    content = BytesIO()
+    writer.write(content)
+
+    with pytest.raises(ValueError, match="no selectable text"):
+        extract_text("scanned.pdf", content.getvalue())
 
 
 def test_graph_work_report_counts_relationship_outputs():

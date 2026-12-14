@@ -44,6 +44,11 @@ def extract_text(filename: str, content: bytes) -> str:
 
     text = text.strip()
     if not text:
+        if suffix == ".pdf":
+            raise ValueError(
+                "This PDF contains no selectable text. It may be scanned or "
+                "image-only; run OCR to make it searchable, then upload it again."
+            )
         raise ValueError("The selected file contains no readable text")
     return text
 
