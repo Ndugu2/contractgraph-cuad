@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "start": "concurrently --kill-others --names api,web \"uv run --project .. uvicorn contractgraph.server:app --reload --port 8000\" \"npm:dev\"",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
@@ -11,8 +12,11 @@
   "dependencies": {
     "@vitejs/plugin-react": "^5.1.1",
     "lucide-react": "^0.468.0",
-    "vite": "^7.2.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "vite": "^7.2.4"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

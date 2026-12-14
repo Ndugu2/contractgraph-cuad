@@ -105,19 +105,17 @@ sections, evidence cards, and the relationship path returned by SelfGraph.
 
 ```powershell
 Set-Location hackathon/contractgraph-cuad
-uv run uvicorn contractgraph.server:app --reload --port 8000
-cd frontend
+Set-Location frontend
 npm install
-npm run dev
+npm run start
 ```
 
-Open `http://localhost:5173`. The demo is intentionally independent of live
-credentials unless the API is running; configure HydraDB and OpenAI values in
-`.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
+This single command starts both the API and frontend. Press `Ctrl+C` to stop
+both. Open `http://localhost:5173`. The demo is intentionally independent of
+live credentials unless the API is running; configure HydraDB and OpenAI
+values in `.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
 `.docx`, and legacy `.doc`. Legacy `.doc` extraction uses `antiword` or
 LibreOffice when installed; otherwise save the document as `.docx` or PDF.
-Keep the API command running in its own terminal; if the UI reports that it
-cannot reach the API, start that command and retry the upload.
 
 ## Commercial workflow
 
