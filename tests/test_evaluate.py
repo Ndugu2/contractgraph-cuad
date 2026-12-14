@@ -1,10 +1,11 @@
 import asyncio
 from io import BytesIO
 
-from docx import Document
+import fitz
 import numpy as np
+from docx import Document
+from PIL import Image, ImageDraw, ImageFont
 import pytest
-from pypdf import PdfWriter
 
 from contractgraph.app import review_contract_text
 from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
@@ -40,13 +41,30 @@ def test_extract_text_rejects_unknown_formats():
 
 
 def test_extract_text_explains_scanned_or_empty_pdf():
-    writer = PdfWriter()
-    writer.add_blank_page(width=100, height=100)
-    content = BytesIO()
-    writer.write(content)
+    document = fitz.open()
+    document.new_page()
+    with pytest.raises(ValueError, match="even with OCR"):
+        extract_text("blank.pdf", document.tobytes())
 
-    with pytest.raises(ValueError, match="no selectable text"):
-        extract_text("scanned.pdf", content.getvalue())
+
+def test_extract_text_ocr_reads_scanned_pdf():
+    image = Image.new("RGB", (1400, 300), (0, 240, 240))
+    draw = ImageDraw.Draw(image)
+    draw.text(
+        (60, 90),
+        "Termination notice is 30 days.",
+        fill=(20, 20, 110),
+        font=ImageFont.load_default(size=48),
+    )
+    image_bytes = BytesIO()
+    image.save(image_bytes, format="PNG")
+
+    document = fitz.open()
+    page = document.new_page(width=700, height=150)
+    page.insert_image(page.rect, stream=image_bytes.getvalue())
+
+    text = extract_text("scanned.pdf", document.tobytes())
+    assert "Termination notice is 30 days" in text
 
 
 def test_graph_work_report_counts_relationship_outputs():

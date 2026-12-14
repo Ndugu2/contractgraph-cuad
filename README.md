@@ -114,10 +114,9 @@ This single command starts both the API and frontend. Press `Ctrl+C` to stop
 both. Open `http://localhost:5173`. The demo is intentionally independent of
 live credentials unless the API is running; configure HydraDB and OpenAI
 values in `.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
-`.docx`, and legacy `.doc`. Legacy `.doc` extraction uses `antiword` or
-LibreOffice when installed; otherwise save the document as `.docx` or PDF.
-PDFs must contain selectable text. Scanned/image-only PDFs need OCR applied
-before upload.
+`.docx`, and legacy `.doc`. Scanned PDF pages are OCRed locally. Legacy `.doc`
+extraction uses `antiword` or LibreOffice when installed; otherwise save the
+document as `.docx` or PDF.
 
 ## Commercial workflow
 

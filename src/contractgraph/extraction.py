@@ -15,16 +15,39 @@ def extract_text(filename: str, content: bytes) -> str:
         except UnicodeDecodeError as exc:
             raise ValueError("Text files must use UTF-8 encoding") from exc
     elif suffix == ".pdf":
+        import fitz
+        import numpy as np
         from pypdf import PdfReader
+        from rapidocr_onnxruntime import RapidOCR
 
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "contract.pdf"
             source.write_bytes(content)
-            text = "\n".join(
-                page_text
-                for page in PdfReader(source).pages
-                if (page_text := page.extract_text()) is not None
-            )
+            reader = PdfReader(source)
+            ocr_engine = None
+            page_texts = []
+            with fitz.open(source) as pdf:
+                for page_number, page in enumerate(reader.pages):
+                    page_text = (page.extract_text() or "").strip()
+                    if not page_text:
+                        if ocr_engine is None:
+                            ocr_engine = RapidOCR()
+                        rendered = pdf[page_number].get_pixmap(
+                            matrix=fitz.Matrix(2, 2),
+                            colorspace=fitz.csRGB,
+                            alpha=False,
+                        )
+                        image = np.frombuffer(
+                            rendered.samples, dtype=np.uint8
+                        ).reshape(rendered.height, rendered.width, rendered.n)
+                        recognized, _ = ocr_engine(image)
+                        if recognized:
+                            page_text = "\n".join(
+                                line[1] for line in recognized if line[1].strip()
+                            )
+                    if page_text:
+                        page_texts.append(page_text)
+            text = "\n\n".join(page_texts)
     elif suffix in {".doc", ".docx"}:
         if suffix == ".doc":
             text = _extract_legacy_doc(content)
@@ -46,8 +69,8 @@ def extract_text(filename: str, content: bytes) -> str:
     if not text:
         if suffix == ".pdf":
             raise ValueError(
-                "This PDF contains no selectable text. It may be scanned or "
-                "image-only; run OCR to make it searchable, then upload it again."
+                "No readable text could be extracted from this PDF, even with "
+                "OCR. It may be blank, low-resolution, or protected."
             )
         raise ValueError("The selected file contains no readable text")
     return text
