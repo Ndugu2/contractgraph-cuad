@@ -140,6 +140,23 @@ button { cursor: pointer; }
   font-size: 13.5px;
 }
 .contract-title { text-align: center; font-weight: 800; letter-spacing: .06em; margin: 0 0 24px; }
+.upload-error {
+  color: #a33a3a;
+  background: #fff1f1;
+  border: 1px solid #f2cccc;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.uploaded-contract {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.65;
+  margin: 0;
+}
 .party-grid {
   display: grid; grid-template-columns: 1fr 1fr;
   border: 1px solid #e4e8ee; border-radius: 8px;

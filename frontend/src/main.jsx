@@ -96,6 +96,8 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [activeSection, setActiveSection] = useState("Indemnification Clause");
   const [mobileChat, setMobileChat] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadedContract, setUploadedContract] = useState(false);
   const fileRef = useRef(null);
 
   const askQuestion = (value) => {
@@ -147,10 +149,25 @@ function App() {
   const uploadContract = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    setContractName(file.name.replace(/\.[^.]+$/, ""));
-    if (file.type.startsWith("text") || file.name.endsWith(".txt")) {
-      file.text().then(setContractText);
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["txt", "md"].includes(extension)) {
+      setUploadError("Please upload a .txt or .md text file.");
+      event.target.value = "";
+      return;
     }
+    setUploadError("");
+    file.text()
+      .then((text) => {
+        if (!text.trim()) {
+          setUploadError("The selected file is empty.");
+          return;
+        }
+        setContractName(file.name.replace(/\.[^.]+$/, ""));
+        setContractText(text);
+        setUploadedContract(true);
+      })
+      .catch(() => setUploadError("The selected file could not be read."));
+    event.target.value = "";
   };
 
   return (
@@ -192,7 +209,7 @@ function App() {
             <button className="upload-button" onClick={() => fileRef.current?.click()}>
               <Upload size={16} /> Upload contract
             </button>
-            <input ref={fileRef} type="file" accept=".txt,.md" hidden onChange={uploadContract} />
+            <input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={uploadContract} />
             <button className="icon-button" aria-label="More options">
               <ChevronDown size={17} />
             </button>
@@ -206,7 +223,7 @@ function App() {
                 <span className="eyebrow">COMMERCIAL AGREEMENT</span>
                 <h1>{contractName}</h1>
               </div>
-              <span className="status-pill"><BadgeCheck size={14} /> Indexed</span>
+              <span className="status-pill"><BadgeCheck size={14} /> {uploadedContract ? "Loaded" : "Indexed"}</span>
             </div>
 
             <div className="document-toolbar">
@@ -216,6 +233,14 @@ function App() {
             </div>
 
             <article className="contract-page">
+              {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
+              {uploadedContract ? (
+                <>
+                  <p className="contract-title">{contractName.toUpperCase()}</p>
+                  <pre className="uploaded-contract">{contractText}</pre>
+                </>
+              ) : (
+              <>
               <p className="contract-title">MASTER SERVICES AGREEMENT</p>
               <p>This Master Services Agreement ("Agreement") is entered into by and between:</p>
               <div className="party-grid">
@@ -251,6 +276,8 @@ function App() {
                 <h3>Payment</h3>
                 <p>The total fees for the Services under this Agreement shall be AUD 250,000.</p>
               </section>
+              </>
+              )}
             </article>
           </section>
 
