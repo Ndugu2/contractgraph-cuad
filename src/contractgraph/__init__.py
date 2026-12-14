@@ -1,0 +1,1 @@
+"""ContractGraph benchmark application."""

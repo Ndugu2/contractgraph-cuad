@@ -1,0 +1,119 @@
+import asyncio
+
+import numpy as np
+import pytest
+
+from contractgraph.dataset import ClauseQuestion, Contract, CuadTestSet
+from contractgraph.engine import ClauseSpan, CostRates, EngineConfig
+from contractgraph.evaluate import run_evaluation
+
+
+class FakeStore:
+    def __init__(self):
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeProvider:
+    def __init__(
+        self, *, usage, answer_model, embedding_model, api_key
+    ):
+        self.usage = usage
+        self.answer_model = answer_model
+        self.embedding_model = embedding_model
+        self.api_key = api_key
+
+    async def embed(self, texts):
+        self.usage.add_embedding(10 * len(texts))
+        return [[1.0, 0.0] for _ in texts]
+
+
+def test_report_amortizes_index_cost_and_records_per_question_evidence(
+    monkeypatch, tmp_path
+):
+    contract = Contract("agreement.txt", ("The term is two years.",))
+    question = ClauseQuestion(
+        "agreement__Term",
+        "agreement.txt",
+        "Highlight the contract term.",
+        ("two years",),
+    )
+    test_set = CuadTestSet((contract,), (question,))
+    store = FakeStore()
+
+    monkeypatch.setattr("contractgraph.evaluate.OpenAIProvider", FakeProvider)
+    def make_store(config):
+        assert config.uri == "bolt://localhost:17687"
+        return store
+
+    monkeypatch.setattr("contractgraph.evaluate.make_store", make_store)
+
+    async def index_graph(index_store, provider, contracts, passages_by_contract):
+        assert index_store is store
+        assert contracts == [contract]
+        assert passages_by_contract["agreement.txt"][0].text == contract.paragraphs[0]
+        provider.usage.add_llm(1000, 100)
+        return {"agreement.txt": object()}, 30.0
+
+    async def embed_passages(provider, passages):
+        provider.usage.add_embedding(300)
+        return {"agreement.txt": np.ones((len(passages), 2), dtype=np.float32)}, 20.0
+
+    async def graph_retrieve(graph, question):
+        assert graph is not None
+        assert question.question == "Highlight the contract term."
+        return (
+            [{"index": 1, "source_id": "agreement.txt", "text": "The term is two years."}],
+            ["Agreement -[HAS_TERM]-> Two years"],
+        )
+
+    async def vector_retrieve(provider, question, passages, vectors):
+        assert question.question == "Highlight the contract term."
+        assert len(passages) == vectors.shape[0]
+        await provider.embed(["query"])
+        return [
+            {
+                "index": 1,
+                "source_id": "agreement.txt::chunk-0000",
+                "text": "The term is two years.",
+            }
+        ]
+
+    async def answer(provider, question, evidence):
+        assert question.question == "Highlight the contract term."
+        assert evidence
+        provider.usage.add_llm(100, 20)
+        return [ClauseSpan(text="two years", confidence=0.9, citations=[1])]
+
+    monkeypatch.setattr("contractgraph.evaluate.index_graph", index_graph)
+    monkeypatch.setattr("contractgraph.evaluate.embed_passages", embed_passages)
+    monkeypatch.setattr("contractgraph.evaluate.graph_retrieve", graph_retrieve)
+    monkeypatch.setattr("contractgraph.evaluate.vector_retrieve", vector_retrieve)
+    monkeypatch.setattr("contractgraph.evaluate.answer", answer)
+
+    config = EngineConfig(
+        uri="bolt://localhost:17687",
+        username="neo4j",
+        token="token",
+        api_key="key",
+        answer_model="answer-model",
+        embedding_model="embedding-model",
+        rates=CostRates(2.0, 4.0, 1.0),
+    )
+    output = tmp_path / "report.json"
+    report = asyncio.run(
+        run_evaluation(test_set=test_set, config=config, output_path=output)
+    )
+
+    graph = report["systems"]["contractgraph"]
+    vector = report["systems"]["vector_rag"]
+    assert graph["metrics"]["top_prediction_accuracy"] == 1
+    assert graph["index_cost_usd"] == pytest.approx(0.0024)
+    assert vector["index_cost_usd"] == pytest.approx(0.0003)
+    assert report["answers"]["agreement__Term"]["contractgraph"]["path"]
+    assert report["answers"]["agreement__Term"]["vector_rag"]["evidence"]
+    assert graph["mean_cost_per_question_usd"] >= graph["index_cost_usd"]
+    assert output.is_file()
+    assert store.closed

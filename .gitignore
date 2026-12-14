@@ -1,0 +1,13 @@
+.env
+.venv/
+.cache/
+data/
+results/
+*.jsonl
+.pytest_cache/
+__pycache__/
+*.egg-info/
+build/
+dist/
+frontend/node_modules/
+frontend/dist/

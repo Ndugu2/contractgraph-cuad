@@ -1,0 +1,330 @@
+import React, { useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BadgeCheck,
+  BookOpenText,
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  CircleCheck,
+  Clock3,
+  FileText,
+  GitBranch,
+  Info,
+  Menu,
+  PanelLeft,
+  Plus,
+  Search,
+  Send,
+  ShieldCheck,
+  Upload,
+  UserRound,
+  X,
+} from "lucide-react";
+import "./styles.css";
+
+const CONTRACT_TEXT = `MASTER SERVICES AGREEMENT
+
+This Master Services Agreement ("Agreement") is entered into by and between Acme Corporation Pty Ltd ("Acme") and Globex Pty Ltd ("Service Provider").
+
+INDEMNIFICATION
+The Client agrees to indemnify and hold the Service Provider harmless from any claims, damages, or liabilities arising out of the Client's use of the services.
+
+CONFIDENTIALITY
+The parties agree to maintain the confidentiality of all proprietary information.
+
+TERM AND TERMINATION
+This Agreement commences on 1 July 2026 and continues for a period of 12 months. Either party may terminate for convenience by providing 60 days' written notice.
+
+PAYMENT
+The total fees for the Services under this Agreement shall be AUD 250,000.
+
+GOVERNING LAW
+This Agreement is governed by the laws of New South Wales, Australia.`;
+
+const QUESTIONS = [
+  "What is the termination notice period?",
+  "Can the agreement be terminated early?",
+  "What happens if either party breaches?",
+  "Which clauses impose confidentiality obligations?",
+  "Which clauses relate to indemnification?",
+];
+
+const ANSWERS = {
+  "What is the termination notice period?": {
+    answer: "Either party must provide 60 days' written notice to terminate for convenience.",
+    confidence: "High confidence",
+    citation: "Page 1 · Section 5",
+    passages: [
+      {
+        title: "Term and Termination",
+        text: "Either party may terminate for convenience by providing 60 days' written notice.",
+        page: "Page 1",
+        section: "Section 5",
+      },
+    ],
+  },
+  "Can the agreement be terminated early?": {
+    answer: "Yes. Either party may terminate for convenience during the 12-month term, subject to 60 days' written notice.",
+    confidence: "High confidence",
+    citation: "Page 1 · Section 5",
+    passages: [
+      {
+        title: "Term and Termination",
+        text: "This Agreement commences on 1 July 2026 and continues for a period of 12 months.",
+        page: "Page 1",
+        section: "Section 5",
+      },
+      {
+        title: "Termination Right",
+        text: "Either party may terminate for convenience by providing 60 days' written notice.",
+        page: "Page 1",
+        section: "Section 5",
+      },
+    ],
+  },
+};
+
+function App() {
+  const [contractName, setContractName] = useState("Master Services Agreement");
+  const [contractText, setContractText] = useState(CONTRACT_TEXT);
+  const [question, setQuestion] = useState(QUESTIONS[0]);
+  const [customQuestion, setCustomQuestion] = useState("");
+  const [answer, setAnswer] = useState(ANSWERS[QUESTIONS[0]]);
+  const [searching, setSearching] = useState(false);
+  const [activeSection, setActiveSection] = useState("Indemnification Clause");
+  const [mobileChat, setMobileChat] = useState(false);
+  const fileRef = useRef(null);
+
+  const askQuestion = (value) => {
+    const selected = value || customQuestion.trim();
+    if (!selected) return;
+    setQuestion(selected);
+    setMobileChat(true);
+    setSearching(true);
+    window.setTimeout(() => {
+      setAnswer(
+        ANSWERS[selected] || {
+          answer: `The graph found provisions related to "${selected}" and linked them to the contract parties, term, and risk clauses.`,
+          confidence: "Review needed",
+          citation: "Page 1 · Graph retrieval",
+          passages: [
+            {
+              title: "Relevant Contract Text",
+              text: contractText,
+              page: "Page 1",
+              section: "Multiple sections",
+            },
+          ],
+        }
+      );
+      setSearching(false);
+    }, 650);
+  };
+
+  const uploadContract = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setContractName(file.name.replace(/\.[^.]+$/, ""));
+    if (file.type.startsWith("text") || file.name.endsWith(".txt")) {
+      file.text().then(setContractText);
+    }
+  };
+
+  return (
+    <main className="app-shell">
+      <aside className="rail">
+        <button className="icon-button rail-logo" aria-label="ContractGraph home">
+          <GitBranch size={21} />
+        </button>
+        <nav>
+          <button className="icon-button rail-active" title="Documents" aria-label="Documents">
+            <FileText size={19} />
+          </button>
+          <button className="icon-button" title="Knowledge graph" aria-label="Knowledge graph">
+            <GitBranch size={19} />
+          </button>
+          <button className="icon-button" title="Search" aria-label="Search">
+            <Search size={19} />
+          </button>
+        </nav>
+        <button className="icon-button rail-avatar" aria-label="Account">
+          <UserRound size={18} />
+        </button>
+      </aside>
+
+      <section className="workspace">
+        <header className="topbar">
+          <div className="brand">
+            <button className="icon-button menu-button" aria-label="Menu">
+              <Menu size={19} />
+            </button>
+            <span className="brand-mark"><GitBranch size={17} /></span>
+            <strong>ContractGraph</strong>
+            <span className="beta">AI</span>
+          </div>
+          <div className="top-actions">
+            <button className="benchmark-button">
+              <CircleCheck size={15} /> CUAD benchmark
+            </button>
+            <button className="upload-button" onClick={() => fileRef.current?.click()}>
+              <Upload size={16} /> Upload contract
+            </button>
+            <input ref={fileRef} type="file" accept=".txt,.md,.pdf" hidden onChange={uploadContract} />
+            <button className="icon-button" aria-label="More options">
+              <ChevronDown size={17} />
+            </button>
+          </div>
+        </header>
+
+        <div className="document-layout">
+          <section className="document-panel">
+            <div className="document-heading">
+              <div>
+                <span className="eyebrow">COMMERCIAL AGREEMENT</span>
+                <h1>{contractName}</h1>
+              </div>
+              <span className="status-pill"><BadgeCheck size={14} /> Indexed</span>
+            </div>
+
+            <div className="document-toolbar">
+              <button className="icon-button"><PanelLeft size={17} /></button>
+              <span>Page 1 of 1</span>
+              <button className="text-button">More <ChevronDown size={14} /></button>
+            </div>
+
+            <article className="contract-page">
+              <p className="contract-title">MASTER SERVICES AGREEMENT</p>
+              <p>This Master Services Agreement ("Agreement") is entered into by and between:</p>
+              <div className="party-grid">
+                <div><strong>Acme Corporation Pty Ltd</strong><span>123 Queen Street, Brisbane</span></div>
+                <div><strong>Globex Pty Ltd</strong><span>456 George Street, Sydney</span></div>
+              </div>
+
+              <section
+                className={activeSection === "Indemnification Clause" ? "clause highlighted" : "clause"}
+                onClick={() => setActiveSection("Indemnification Clause")}
+              >
+                <h3>Indemnification Clause</h3>
+                <p>The Client agrees to indemnify and hold the Service Provider harmless from any claims, damages, or liabilities arising out of the Client's use of the services.</p>
+              </section>
+
+              <section
+                className={activeSection === "Confidentiality Clause" ? "clause highlighted blue" : "clause"}
+                onClick={() => setActiveSection("Confidentiality Clause")}
+              >
+                <h3>Confidentiality Clause</h3>
+                <p>The parties agree to maintain the confidentiality of all proprietary information.</p>
+              </section>
+
+              <section
+                className={activeSection === "Term and Termination" ? "clause highlighted amber" : "clause"}
+                onClick={() => setActiveSection("Term and Termination")}
+              >
+                <h3>Term and Termination</h3>
+                <p>This Agreement commences on 1 July 2026 and continues for a period of 12 months. Either party may terminate for convenience by providing 60 days' written notice.</p>
+              </section>
+
+              <section className="clause">
+                <h3>Payment</h3>
+                <p>The total fees for the Services under this Agreement shall be AUD 250,000.</p>
+              </section>
+            </article>
+          </section>
+
+          <aside className={`inspector ${mobileChat ? "mobile-open" : ""}`}>
+            <div className="inspector-header">
+              <div>
+                <span className="eyebrow">CONTRACT REVIEW</span>
+                <h2>Ask ContractGraph</h2>
+              </div>
+              <button className="icon-button close-mobile" onClick={() => setMobileChat(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="question-list">
+              {QUESTIONS.map((item) => (
+                <button
+                  key={item}
+                  className={question === item ? "question-chip active" : "question-chip"}
+                  onClick={() => askQuestion(item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+
+            <div className="answer-card">
+              {searching ? (
+                <div className="loading-state">
+                  <div className="spinner" />
+                  <div>
+                    <strong>Tracing the relationship graph</strong>
+                    <span>Retrieving connected clauses and sources...</span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="answer-meta">
+                    <span className="confidence"><ShieldCheck size={14} /> {answer.confidence}</span>
+                    <span>{answer.citation}</span>
+                  </div>
+                  <h3>{question}</h3>
+                  <p className="answer-text">{answer.answer}</p>
+                  <div className="source-divider"><span>SUPPORTING EVIDENCE</span></div>
+                  <div className="evidence-list">
+                    {answer.passages.map((passage, index) => (
+                      <button className="evidence-card" key={passage.title}>
+                        <div className="evidence-number">{index + 1}</div>
+                        <div>
+                          <strong>{passage.title}</strong>
+                          <p>{passage.text.length > 170 ? `${passage.text.slice(0, 170)}...` : passage.text}</p>
+                          <span>{passage.page} · {passage.section}</span>
+                        </div>
+                        <ArrowUpRight size={15} />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="path-card">
+                    <div className="path-heading">
+                      <GitBranch size={16} />
+                      <strong>Relationship path</strong>
+                    </div>
+                    <div className="path-flow">
+                      <span>Agreement</span>
+                      <i />
+                      <span>{activeSection.replace(" Clause", "")}</span>
+                      <i />
+                      <span>Termination</span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="composer">
+              <input
+                value={customQuestion}
+                onChange={(event) => setCustomQuestion(event.target.value)}
+                onKeyDown={(event) => event.key === "Enter" && askQuestion()}
+                placeholder="Ask about this contract..."
+              />
+              <button onClick={() => askQuestion()} aria-label="Send question">
+                <Send size={17} />
+              </button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
