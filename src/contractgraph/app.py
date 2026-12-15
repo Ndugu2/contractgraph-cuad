@@ -14,7 +14,7 @@ from .engine import (
     make_store,
     passages_for,
 )
-from .llm import OpenAIProvider
+from .llm import OpenAICompatibleProvider
 from .usage import Usage
 
 
@@ -54,17 +54,23 @@ async def review_contract_text(
         answers=(),
     )
     usage = Usage()
-    provider = OpenAIProvider(
+    provider = OpenAICompatibleProvider(
         api_key=config.api_key,
         answer_model=config.answer_model,
         embedding_model=config.embedding_model,
         usage=usage,
+        base_url=config.base_url,
+        concurrency=config.concurrency,
     )
     store = make_store(config)
     try:
         index_started = time.perf_counter()
         graphs, _ = await index_graph(
-            store, provider, [contract], passages_by_contract
+            store,
+            provider,
+            [contract],
+            passages_by_contract,
+            extraction=config.graph_extraction,
         )
         index_ms = (time.perf_counter() - index_started) * 1000
         query_started = time.perf_counter()

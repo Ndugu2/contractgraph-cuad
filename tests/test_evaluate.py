@@ -98,12 +98,21 @@ class FakeStore:
 
 class FakeProvider:
     def __init__(
-        self, *, usage, answer_model, embedding_model, api_key
+        self,
+        *,
+        usage,
+        answer_model,
+        embedding_model,
+        api_key,
+        base_url=None,
+        concurrency=None,
     ):
         self.usage = usage
         self.answer_model = answer_model
         self.embedding_model = embedding_model
         self.api_key = api_key
+        self.base_url = base_url
+        self.concurrency = concurrency
 
     async def embed(self, texts):
         self.usage.add_embedding(10 * len(texts))
@@ -123,17 +132,20 @@ def test_report_amortizes_index_cost_and_records_per_question_evidence(
     test_set = CuadTestSet((contract,), (question,))
     store = FakeStore()
 
-    monkeypatch.setattr("contractgraph.evaluate.OpenAIProvider", FakeProvider)
+    monkeypatch.setattr("contractgraph.evaluate.OpenAICompatibleProvider", FakeProvider)
     def make_store(config):
         assert config.uri == "bolt://localhost:17687"
         return store
 
     monkeypatch.setattr("contractgraph.evaluate.make_store", make_store)
 
-    async def index_graph(index_store, provider, contracts, passages_by_contract):
+    async def index_graph(
+        index_store, provider, contracts, passages_by_contract, *, extraction
+    ):
         assert index_store is store
         assert contracts == [contract]
         assert passages_by_contract["agreement.txt"][0].text == contract.paragraphs[0]
+        assert extraction == "llm"
         provider.usage.add_llm(1000, 100)
         return {"agreement.txt": object()}, 30.0
 

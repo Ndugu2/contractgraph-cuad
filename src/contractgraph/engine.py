@@ -5,7 +5,7 @@ import math
 import os
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from .chunking import Passage, split_contract
 from .dataset import ClauseQuestion, Contract
-from .llm import OpenAIProvider
+from .llm import OpenAICompatibleProvider
 
 TOP_K = 8
 CONTEXT_WORD_BUDGET = 3200
@@ -60,18 +60,69 @@ class EngineConfig:
     answer_model: str
     embedding_model: str
     rates: CostRates | None
+    base_url: str | None = None
+    concurrency: int | None = None
+    graph_extraction: Literal["llm", "spacy"] = "llm"
+
+
+def llm_provider_from_environment() -> str:
+    provider = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    if not provider:
+        provider = "gemini" if os.environ.get("GEMINI_API_KEY") else "openai"
+    if provider not in {"openai", "gemini"}:
+        raise ValueError("LLM_PROVIDER must be either 'openai' or 'gemini'")
+    return provider
 
 
 def load_config(*, require_rates: bool = True) -> EngineConfig:
     load_dotenv()
-    required = ("HYDRADB_TOKEN", "OPENAI_API_KEY")
-    missing = [key for key in required if not os.environ.get(key)]
+    provider = llm_provider_from_environment()
+    if provider == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        answer_model = (
+            os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
+        )
+        embedding_model = (
+            os.environ.get("GEMINI_EMBEDDING_MODEL", "").strip()
+            or "gemini-embedding-2"
+        )
+        base_url = (
+            os.environ.get("LLM_BASE_URL", "").strip()
+            or "https://generativelanguage.googleapis.com/v1beta/openai/"
+        )
+        rate_prefix = "GEMINI"
+        api_key_name = "GEMINI_API_KEY"
+        concurrency = 1
+        graph_extraction: Literal["llm", "spacy"] = "spacy"
+    else:
+        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        answer_model = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-4o-mini"
+        embedding_model = (
+            os.environ.get("OPENAI_EMBEDDING_MODEL", "").strip()
+            or "text-embedding-3-small"
+        )
+        base_url = os.environ.get("LLM_BASE_URL", "").strip() or None
+        rate_prefix = "OPENAI"
+        api_key_name = "OPENAI_API_KEY"
+        concurrency = None
+        graph_extraction = "llm"
+
+    missing = [
+        key
+        for key, value in (
+            ("HYDRADB_TOKEN", os.environ.get("HYDRADB_TOKEN")),
+            (api_key_name, api_key),
+        )
+        if not value
+    ]
     if missing:
         raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
     rate_keys = (
-        "OPENAI_INPUT_USD_PER_MILLION",
-        "OPENAI_OUTPUT_USD_PER_MILLION",
-        "OPENAI_EMBEDDING_USD_PER_MILLION",
+        f"{rate_prefix}_INPUT_USD_PER_MILLION",
+        f"{rate_prefix}_OUTPUT_USD_PER_MILLION",
+        f"{rate_prefix}_EMBEDDING_USD_PER_MILLION",
     )
     rate_values = {key: os.environ.get(key, "").strip() for key in rate_keys}
     configured_rates = [bool(value) for value in rate_values.values()]
@@ -95,20 +146,21 @@ def load_config(*, require_rates: bool = True) -> EngineConfig:
                 raise ValueError(f"{key} must be a non-negative finite number")
             parsed_rates[key] = rate
         rates = CostRates(
-            input_per_million=parsed_rates["OPENAI_INPUT_USD_PER_MILLION"],
-            output_per_million=parsed_rates["OPENAI_OUTPUT_USD_PER_MILLION"],
-            embedding_per_million=parsed_rates["OPENAI_EMBEDDING_USD_PER_MILLION"],
+            input_per_million=parsed_rates[rate_keys[0]],
+            output_per_million=parsed_rates[rate_keys[1]],
+            embedding_per_million=parsed_rates[rate_keys[2]],
         )
     return EngineConfig(
         uri=os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:7687"),
         username=os.environ.get("HYDRADB_USER", "neo4j"),
         token=os.environ["HYDRADB_TOKEN"],
-        api_key=os.environ["OPENAI_API_KEY"],
-        answer_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-        embedding_model=os.environ.get(
-            "OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"
-        ),
+        api_key=api_key,
+        answer_model=answer_model,
+        embedding_model=embedding_model,
         rates=rates,
+        base_url=base_url,
+        concurrency=concurrency,
+        graph_extraction=graph_extraction,
     )
 
 
@@ -116,7 +168,13 @@ def _namespace(title: str) -> str:
     return "cuad-" + hashlib.sha256(title.encode("utf-8")).hexdigest()[:20]
 
 
-def _make_graph(store: HydraDBStore, provider: OpenAIProvider, contract: Contract) -> SelfGraph:
+def _make_graph(
+    store: HydraDBStore,
+    provider: OpenAICompatibleProvider,
+    contract: Contract,
+    *,
+    extraction: Literal["llm", "spacy"] = "llm",
+) -> SelfGraph:
     return SelfGraph(
         store=store,
         llm=provider,
@@ -124,7 +182,7 @@ def _make_graph(store: HydraDBStore, provider: OpenAIProvider, contract: Contrac
         instructions=GRAPH_INSTRUCTIONS,
         level="balanced",
         max_tier="max",
-        extraction="llm",
+        extraction=extraction,
         seeds="synonyms",
         rerank="lexical",
     )
@@ -132,14 +190,16 @@ def _make_graph(store: HydraDBStore, provider: OpenAIProvider, contract: Contrac
 
 async def index_graph(
     store: HydraDBStore,
-    provider: OpenAIProvider,
+    provider: OpenAICompatibleProvider,
     contracts: list[Contract],
     passages_by_contract: dict[str, list[Passage]],
+    *,
+    extraction: Literal["llm", "spacy"] = "llm",
 ) -> tuple[dict[str, SelfGraph], float]:
     graphs: dict[str, SelfGraph] = {}
     started = time.perf_counter()
     for contract in contracts:
-        graph = _make_graph(store, provider, contract)
+        graph = _make_graph(store, provider, contract, extraction=extraction)
         await graph.initialize()
         graphs[contract.title] = graph
         for passage in passages_by_contract[contract.title]:
@@ -153,7 +213,7 @@ async def index_graph(
 
 
 async def embed_passages(
-    provider: OpenAIProvider, passages: list[Passage], batch_size: int = 64
+    provider: OpenAICompatibleProvider, passages: list[Passage], batch_size: int = 64
 ) -> tuple[dict[str, np.ndarray], float]:
     started = time.perf_counter()
     vectors: dict[str, list[list[float]]] = {}
@@ -242,7 +302,7 @@ def _prompt_context(evidence: list[dict[str, Any]]) -> str:
 
 
 async def answer(
-    provider: OpenAIProvider,
+    provider: OpenAICompatibleProvider,
     question: ClauseQuestion,
     evidence: list[dict[str, Any]],
 ) -> list[ClauseSpan]:
@@ -283,7 +343,7 @@ async def graph_retrieve(
 
 
 async def vector_retrieve(
-    provider: OpenAIProvider,
+    provider: OpenAICompatibleProvider,
     question: ClauseQuestion,
     passages: list[Passage],
     vectors: np.ndarray,

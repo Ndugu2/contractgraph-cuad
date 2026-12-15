@@ -1,12 +1,16 @@
 import asyncio
+from contextlib import nullcontext
 
 import pytest
 
+from contractgraph.cli import _preflight
 from contractgraph.engine import EngineConfig, load_config
 from contractgraph.evaluate import run_evaluation
 
 
 def test_interactive_config_does_not_require_benchmark_pricing(monkeypatch):
+    monkeypatch.setattr("contractgraph.engine.load_dotenv", lambda: None)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("HYDRADB_TOKEN", "local-token")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     for key in (
@@ -19,11 +23,75 @@ def test_interactive_config_does_not_require_benchmark_pricing(monkeypatch):
     config = load_config(require_rates=False)
 
     assert config.rates is None
+    assert config.graph_extraction == "llm"
     with pytest.raises(ValueError, match="pricing rates"):
         load_config()
 
 
+def test_gemini_config_uses_compatible_endpoint_and_default_models(monkeypatch):
+    monkeypatch.setattr("contractgraph.engine.load_dotenv", lambda: None)
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("HYDRADB_TOKEN", "local-token")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_EMBEDDING_MODEL", raising=False)
+    for key in (
+        "GEMINI_INPUT_USD_PER_MILLION",
+        "GEMINI_OUTPUT_USD_PER_MILLION",
+        "GEMINI_EMBEDDING_USD_PER_MILLION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    config = load_config(require_rates=False)
+
+    assert config.api_key == "gemini-test-key"
+    assert config.answer_model == "gemini-3.5-flash-lite"
+    assert config.embedding_model == "gemini-embedding-2"
+    assert config.base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
+    assert config.concurrency == 1
+    assert config.graph_extraction == "spacy"
+    assert config.rates is None
+
+
+def test_gemini_config_accepts_legacy_api_key_environment_name(monkeypatch):
+    monkeypatch.setattr("contractgraph.engine.load_dotenv", lambda: None)
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("HYDRADB_TOKEN", "local-token")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "gemini-test-key")
+
+    config = load_config(require_rates=False)
+
+    assert config.api_key == "gemini-test-key"
+    assert config.base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def test_preflight_uses_gemini_key_and_pricing(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("HYDRADB_TOKEN", "local-token")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    for key in (
+        "GEMINI_INPUT_USD_PER_MILLION",
+        "GEMINI_OUTPUT_USD_PER_MILLION",
+        "GEMINI_EMBEDDING_USD_PER_MILLION",
+    ):
+        monkeypatch.setenv(key, "0")
+    monkeypatch.setattr(
+        "contractgraph.cli.socket.create_connection",
+        lambda *_args, **_kwargs: nullcontext(),
+    )
+
+    result = _preflight()
+
+    assert result["ready"] is True
+    assert result["missing_environment"] == []
+
+
 def test_load_config_rejects_partial_benchmark_pricing(monkeypatch):
+    monkeypatch.setattr("contractgraph.engine.load_dotenv", lambda: None)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("HYDRADB_TOKEN", "local-token")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")

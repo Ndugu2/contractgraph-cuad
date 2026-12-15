@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from openai import APIError
 from pydantic import BaseModel, Field
+from selfgraph.errors import ExtractionError
 
 from .app import review_contract_text
 from .extraction import extract_text
+from .llm import ProviderRequestError, provider_error_detail
 
 
 class ReviewRequest(BaseModel):
@@ -51,3 +54,10 @@ async def review(request: ReviewRequest) -> dict:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ExtractionError, ProviderRequestError, APIError) as exc:
+        detail = str(exc)
+        if isinstance(exc, APIError):
+            detail = provider_error_detail(exc.body, detail)
+        raise HTTPException(
+            status_code=502, detail=f"AI provider request failed: {detail}"
+        ) from exc

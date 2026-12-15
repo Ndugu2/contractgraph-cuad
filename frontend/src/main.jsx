@@ -118,7 +118,14 @@ function App() {
       }),
     })
       .then(async (response) => {
-        const payload = await response.json();
+        const body = await response.text();
+        let payload;
+        try {
+          payload = body ? JSON.parse(body) : {};
+        } catch {
+          if (!response.ok) throw new Error(body || `Review failed (${response.status})`);
+          throw new Error("The review API returned an invalid response.");
+        }
         if (!response.ok) throw new Error(payload.detail || "Review failed");
         const spans = payload.answers || [];
         setAnswer({
@@ -140,7 +147,7 @@ function App() {
         const apiUnavailable = error instanceof TypeError;
         setAnswer({
           answer: apiUnavailable ? API_UNAVAILABLE : error.message,
-          confidence: apiUnavailable ? "Backend unavailable" : "Configuration needed",
+          confidence: apiUnavailable ? "Backend unavailable" : "Request failed",
           citation: "Check API setup",
           passages: [],
           graphPath: [],

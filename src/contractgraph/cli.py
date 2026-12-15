@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 from .app import review_contract
+from .engine import llm_provider_from_environment
 from .evaluate import run_evaluation
 
 
@@ -47,14 +48,36 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _preflight() -> dict[str, object]:
-    required = (
-        "HYDRADB_TOKEN",
-        "OPENAI_API_KEY",
-        "OPENAI_INPUT_USD_PER_MILLION",
-        "OPENAI_OUTPUT_USD_PER_MILLION",
-        "OPENAI_EMBEDDING_USD_PER_MILLION",
+    provider = llm_provider_from_environment()
+    rate_prefix = "GEMINI" if provider == "gemini" else "OPENAI"
+    key_names = (
+        ("GEMINI_API_KEY", "OPENAI_API_KEY")
+        if provider == "gemini"
+        else ("OPENAI_API_KEY",)
     )
-    missing = [key for key in required if not os.environ.get(key)]
+    missing = [
+        key
+        for key, value in (
+            ("HYDRADB_TOKEN", os.environ.get("HYDRADB_TOKEN")),
+            (
+                "GEMINI_API_KEY" if provider == "gemini" else "OPENAI_API_KEY",
+                next((os.environ.get(name) for name in key_names if os.environ.get(name)), None),
+            ),
+            (
+                f"{rate_prefix}_INPUT_USD_PER_MILLION",
+                os.environ.get(f"{rate_prefix}_INPUT_USD_PER_MILLION"),
+            ),
+            (
+                f"{rate_prefix}_OUTPUT_USD_PER_MILLION",
+                os.environ.get(f"{rate_prefix}_OUTPUT_USD_PER_MILLION"),
+            ),
+            (
+                f"{rate_prefix}_EMBEDDING_USD_PER_MILLION",
+                os.environ.get(f"{rate_prefix}_EMBEDDING_USD_PER_MILLION"),
+            ),
+        )
+        if not value
+    ]
     uri = os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:7687")
     parsed = urlparse(uri)
     host = parsed.hostname or "127.0.0.1"

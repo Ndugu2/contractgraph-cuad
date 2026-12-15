@@ -20,6 +20,7 @@ services:
       GRAPH_BOLT_NODE_ADDRESSES: node-0=127.0.0.1:7687
       GRAPH_AUTH_TOKEN_FILE: /run/secrets/auth-token
       GRAPH_ALLOW_PLAINTEXT: "true"
+      GRAPH_USAGE_REPORT_ENABLED: "false"
       RUST_MIN_STACK: "33554432"
 
 volumes:

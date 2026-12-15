@@ -20,7 +20,7 @@ from .engine import (
     passages_for,
     vector_retrieve,
 )
-from .llm import OpenAIProvider
+from .llm import OpenAICompatibleProvider
 from .metrics import (
     category_metrics,
     latency_summary,
@@ -149,17 +149,23 @@ async def run_evaluation(
         raise ValueError("CUAD questions refer to contracts missing from the test split")
     passages_by_contract, all_passages = passages_for(contracts)
     usage = Usage()
-    provider = OpenAIProvider(
+    provider = OpenAICompatibleProvider(
         api_key=config.api_key,
         answer_model=config.answer_model,
         embedding_model=config.embedding_model,
         usage=usage,
+        base_url=config.base_url,
+        concurrency=config.concurrency,
     )
     store = make_store(config)
     try:
         graph_start = usage.snapshot()
         graphs, graph_index_ms = await index_graph(
-            store, provider, contracts, passages_by_contract
+            store,
+            provider,
+            contracts,
+            passages_by_contract,
+            extraction=config.graph_extraction,
         )
         graph_index_usage = usage.since(graph_start)
 

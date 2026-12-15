@@ -26,7 +26,7 @@ benchmark result.
 
 - Python 3.10+
 - Docker Desktop for the local HydraDB setup, or a reachable HydraDB endpoint
-- An OpenAI API key with access to the configured answer and embedding models
+- An OpenAI or Gemini API key with access to the configured answer and embedding models
 - Current per-token prices from the provider for benchmark evaluation
 
 From the project root, install the environment and make a local configuration:
@@ -40,14 +40,23 @@ notepad .env
 
 The local HydraDB script starts a loopback-only development container using
 the default local token in `.env.example`. Docker Desktop must be running.
-Create an OpenAI API key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
-and paste it into `OPENAI_API_KEY` in `.env`; do not share it in chat or commit
-the file. Interactive contract review needs the HydraDB token and OpenAI key,
-but not pricing rates. For benchmark evaluation, set all three rates from the
-provider's current published pricing. Graph and vector answer calls share
-`OPENAI_MODEL`; indexing and embedding calls are included in usage. One-time
-index cost and latency are reported separately and amortized over evaluated
-questions.
+Set `LLM_PROVIDER` to `openai` or `gemini` and provide the matching API key and
+model settings in `.env`. OpenAI keys go in `OPENAI_API_KEY`; Gemini keys go in
+`GEMINI_API_KEY`. Keep `.env` private and do not commit it. Interactive contract
+review needs the HydraDB token and selected provider's API key, but not pricing
+rates. For benchmark evaluation, set all three rates for the selected provider
+from its current published pricing. Indexing and embedding calls are included
+in usage. One-time index cost and latency are reported separately and amortized
+over evaluated questions.
+
+Gemini's free tier has usage limits, and Google may use free-tier content to
+improve its products. Avoid sending confidential contracts unless that use is
+acceptable for your situation. The example uses `gemini-3.5-flash-lite`; free
+usage quotas vary by project and model, and the app reports Google's quota
+message if a limit is reached. With Gemini, graph extraction runs locally using
+spaCy when its English model is installed, otherwise a heuristic regex pass;
+Gemini is reserved for answer generation. This reduces API calls but may produce
+less-complete graph relationships than LLM-based extraction.
 
 Before evaluating, verify local setup:
 
@@ -117,11 +126,11 @@ npm run start
 
 This single command starts both the API and frontend. Press `Ctrl+C` to stop
 both. Open `http://localhost:5173`. The demo is intentionally independent of
-live credentials unless the API is running; configure HydraDB and OpenAI
-values in `.env` before asking questions. Uploads support UTF-8 `.txt` and `.md`, PDF,
-`.docx`, and legacy `.doc`. Scanned PDF pages are OCRed locally. Legacy `.doc`
-extraction uses `antiword` or LibreOffice when installed; otherwise save the
-document as `.docx` or PDF.
+live credentials unless the API is running; configure HydraDB and the selected
+LLM provider's values in `.env` before asking questions. Uploads support UTF-8
+`.txt` and `.md`, PDF, `.docx`, and legacy `.doc`. Scanned PDF pages are OCRed
+locally. Legacy `.doc` extraction uses `antiword` or LibreOffice when installed;
+otherwise save the document as `.docx` or PDF.
 
 ## Commercial workflow
 
