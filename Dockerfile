@@ -10,7 +10,8 @@ FROM ghcr.io/hydra-db/hydradb:0.5.0
 
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-venv \
+    && apt-get install -y --no-install-recommends \
+        libglib2.0-0 libgl1 libxcb1 python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

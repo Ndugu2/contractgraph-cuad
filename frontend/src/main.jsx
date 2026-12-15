@@ -89,6 +89,23 @@ const ANSWERS = {
   },
 };
 
+async function readApiResponse(response, action) {
+  const body = await response.text();
+  let payload;
+  try {
+    payload = body ? JSON.parse(body) : {};
+  } catch {
+    if (!response.ok) {
+      throw new Error(body || `${action} failed (${response.status})`);
+    }
+    throw new Error(`The ${action.toLowerCase()} API returned an invalid response.`);
+  }
+  if (!response.ok) {
+    throw new Error(payload.detail || `${action} failed (${response.status})`);
+  }
+  return payload;
+}
+
 function App() {
   const [contractName, setContractName] = useState("Master Services Agreement");
   const [contractText, setContractText] = useState(CONTRACT_TEXT);
@@ -117,16 +134,8 @@ function App() {
         question: selected,
       }),
     })
-      .then(async (response) => {
-        const body = await response.text();
-        let payload;
-        try {
-          payload = body ? JSON.parse(body) : {};
-        } catch {
-          if (!response.ok) throw new Error(body || `Review failed (${response.status})`);
-          throw new Error("The review API returned an invalid response.");
-        }
-        if (!response.ok) throw new Error(payload.detail || "Review failed");
+      .then((response) => readApiResponse(response, "Review"))
+      .then((payload) => {
         const spans = payload.answers || [];
         setAnswer({
           answer: spans.length
@@ -170,9 +179,8 @@ function App() {
       const form = new FormData();
       form.append("file", file);
       fetch("/api/upload", { method: "POST", body: form })
-        .then(async (response) => {
-          const payload = await response.json();
-          if (!response.ok) throw new Error(payload.detail || "Upload failed");
+        .then((response) => readApiResponse(response, "Upload"))
+        .then((payload) => {
           setContractName(payload.contract_name);
           setContractText(payload.contract_text);
           setUploadedContract(true);

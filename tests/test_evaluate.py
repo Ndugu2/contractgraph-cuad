@@ -35,6 +35,24 @@ def test_extract_text_supports_docx(tmp_path):
     )
 
 
+def test_extract_text_skips_ocr_for_text_pdf(monkeypatch):
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Termination notice is 30 days.")
+    original_import = __import__
+
+    def import_without_ocr(name, *args, **kwargs):
+        if name == "rapidocr_onnxruntime":
+            raise AssertionError("OCR should not be imported for a text PDF")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.__import__", import_without_ocr)
+
+    assert extract_text("text.pdf", document.tobytes()) == (
+        "Termination notice is 30 days."
+    )
+
+
 def test_extract_text_rejects_unknown_formats():
     with pytest.raises(ValueError, match="Unsupported file type"):
         extract_text("contract.csv", b"term,value")

@@ -18,7 +18,6 @@ def extract_text(filename: str, content: bytes) -> str:
         import fitz
         import numpy as np
         from pypdf import PdfReader
-        from rapidocr_onnxruntime import RapidOCR
 
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "contract.pdf"
@@ -31,6 +30,8 @@ def extract_text(filename: str, content: bytes) -> str:
                     page_text = (page.extract_text() or "").strip()
                     if not page_text:
                         if ocr_engine is None:
+                            from rapidocr_onnxruntime import RapidOCR
+
                             ocr_engine = RapidOCR()
                         rendered = pdf[page_number].get_pixmap(
                             matrix=fitz.Matrix(2, 2),
