@@ -24,8 +24,20 @@ def test_interactive_config_does_not_require_benchmark_pricing(monkeypatch):
 
     assert config.rates is None
     assert config.graph_extraction == "llm"
+    assert config.interactive_retrieval == "graph"
     with pytest.raises(ValueError, match="pricing rates"):
         load_config()
+
+
+def test_dataset_analysis_config_does_not_require_hydradb(monkeypatch):
+    monkeypatch.setattr("contractgraph.engine.load_dotenv", lambda: None)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.delenv("HYDRADB_TOKEN", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    config = load_config(require_rates=False, require_hydradb=False)
+
+    assert config.api_key == "test-key"
+    assert config.token == ""
 
 
 def test_gemini_config_uses_compatible_endpoint_and_default_models(monkeypatch):
@@ -50,7 +62,8 @@ def test_gemini_config_uses_compatible_endpoint_and_default_models(monkeypatch):
     assert config.embedding_model == "gemini-embedding-2"
     assert config.base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
     assert config.concurrency == 1
-    assert config.graph_extraction == "spacy"
+    assert config.graph_extraction == "llm"
+    assert config.interactive_retrieval == "vector"
     assert config.rates is None
 
 

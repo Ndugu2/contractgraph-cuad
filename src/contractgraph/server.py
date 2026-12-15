@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -13,6 +15,12 @@ from selfgraph.errors import ExtractionError
 from .app import review_contract_text
 from .extraction import extract_text
 from .llm import ProviderRequestError, provider_error_detail
+from .procurement import (
+    MAX_ARCHIVE_BYTES,
+    ProcurementDataset,
+    analyze_procurement_dataset,
+    import_procurement_archive,
+)
 
 
 class ReviewRequest(BaseModel):
@@ -21,7 +29,21 @@ class ReviewRequest(BaseModel):
     question: str
 
 
-app = FastAPI(title="ContractGraph API")
+class DatasetQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    yield
+    dataset: ProcurementDataset | None = application.state.procurement_dataset
+    if dataset is not None:
+        dataset.close()
+
+
+app = FastAPI(title="ContractGraph API", lifespan=lifespan)
+app.state.procurement_dataset = None
+app.state.dataset_lock = asyncio.Lock()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -46,6 +68,49 @@ async def upload(file: UploadFile = File(...)) -> dict[str, str]:
         "contract_name": (file.filename or "Uploaded contract").rsplit(".", 1)[0],
         "contract_text": text,
     }
+
+
+@app.post("/api/dataset/upload")
+async def upload_dataset(file: UploadFile = File(...)) -> dict:
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".tar.gz", ".tgz")):
+        raise HTTPException(status_code=400, detail="Dataset archive must be .tar.gz or .tgz")
+    content = await file.read(MAX_ARCHIVE_BYTES + 1)
+    if len(content) > MAX_ARCHIVE_BYTES:
+        raise HTTPException(status_code=400, detail="Dataset archive exceeds the 100 MiB upload limit")
+    try:
+        async with app.state.dataset_lock:
+            dataset = await asyncio.to_thread(import_procurement_archive, content)
+            previous: ProcurementDataset | None = app.state.procurement_dataset
+            app.state.procurement_dataset = dataset
+            if previous is not None:
+                previous.close()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {
+        "table_counts": dataset.table_counts,
+        "total_records": sum(dataset.table_counts.values()),
+    }
+
+
+@app.post("/api/dataset/ask")
+async def ask_dataset(request: DatasetQuestion) -> dict:
+    async with app.state.dataset_lock:
+        dataset: ProcurementDataset | None = app.state.procurement_dataset
+        if dataset is None:
+            raise HTTPException(status_code=409, detail="Upload a procurement dataset first")
+        try:
+            return await analyze_procurement_dataset(dataset, request.question)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (ProviderRequestError, APIError) as exc:
+            detail = str(exc)
+            if isinstance(exc, APIError):
+                detail = provider_error_detail(exc.body, detail)
+            raise HTTPException(
+                status_code=502, detail=f"AI provider request failed: {detail}"
+            ) from exc
 
 
 @app.post("/api/review")

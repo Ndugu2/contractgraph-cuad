@@ -63,6 +63,7 @@ class EngineConfig:
     base_url: str | None = None
     concurrency: int | None = None
     graph_extraction: Literal["llm", "spacy"] = "llm"
+    interactive_retrieval: Literal["graph", "vector"] = "graph"
 
 
 def llm_provider_from_environment() -> str:
@@ -74,7 +75,9 @@ def llm_provider_from_environment() -> str:
     return provider
 
 
-def load_config(*, require_rates: bool = True) -> EngineConfig:
+def load_config(
+    *, require_rates: bool = True, require_hydradb: bool = True
+) -> EngineConfig:
     load_dotenv()
     provider = llm_provider_from_environment()
     if provider == "gemini":
@@ -95,7 +98,8 @@ def load_config(*, require_rates: bool = True) -> EngineConfig:
         rate_prefix = "GEMINI"
         api_key_name = "GEMINI_API_KEY"
         concurrency = 1
-        graph_extraction: Literal["llm", "spacy"] = "spacy"
+        graph_extraction: Literal["llm", "spacy"] = "llm"
+        interactive_retrieval: Literal["graph", "vector"] = "vector"
     else:
         api_key = os.environ.get("OPENAI_API_KEY", "").strip()
         answer_model = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-4o-mini"
@@ -108,15 +112,12 @@ def load_config(*, require_rates: bool = True) -> EngineConfig:
         api_key_name = "OPENAI_API_KEY"
         concurrency = None
         graph_extraction = "llm"
+        interactive_retrieval = "graph"
 
-    missing = [
-        key
-        for key, value in (
-            ("HYDRADB_TOKEN", os.environ.get("HYDRADB_TOKEN")),
-            (api_key_name, api_key),
-        )
-        if not value
-    ]
+    required_environment = [(api_key_name, api_key)]
+    if require_hydradb:
+        required_environment.insert(0, ("HYDRADB_TOKEN", os.environ.get("HYDRADB_TOKEN")))
+    missing = [key for key, value in required_environment if not value]
     if missing:
         raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
     rate_keys = (
@@ -153,7 +154,7 @@ def load_config(*, require_rates: bool = True) -> EngineConfig:
     return EngineConfig(
         uri=os.environ.get("HYDRADB_URI", "bolt://127.0.0.1:7687"),
         username=os.environ.get("HYDRADB_USER", "neo4j"),
-        token=os.environ["HYDRADB_TOKEN"],
+        token=os.environ.get("HYDRADB_TOKEN", ""),
         api_key=api_key,
         answer_model=answer_model,
         embedding_model=embedding_model,
@@ -161,6 +162,7 @@ def load_config(*, require_rates: bool = True) -> EngineConfig:
         base_url=base_url,
         concurrency=concurrency,
         graph_extraction=graph_extraction,
+        interactive_retrieval=interactive_retrieval,
     )
 
 

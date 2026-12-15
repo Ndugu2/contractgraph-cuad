@@ -45,21 +45,27 @@ class OpenAICompatibleProvider:
     async def generate(
         self, *, system: str, user: str, output: type[Any]
     ) -> Any:
-        try:
-            async with self._request_gate:
-                response = await self.client.beta.chat.completions.parse(
-                    model=self.answer_model,
-                    temperature=0,
-                    messages=[
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    response_format=output,
-                )
-        except APIError as exc:
-            raise ProviderRequestError(
-                provider_error_detail(exc.body, str(exc))
-            ) from exc
+        for attempt in range(5):
+            try:
+                async with self._request_gate:
+                    response = await self.client.beta.chat.completions.parse(
+                        model=self.answer_model,
+                        temperature=0,
+                        messages=[
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        response_format=output,
+                    )
+                break
+            except APIError as exc:
+                detail = provider_error_detail(exc.body, str(exc))
+                if getattr(exc, "status_code", None) == 429 and attempt < 4:
+                    await asyncio.sleep(min(30, 10 * (2 ** attempt)))
+                    continue
+                raise ProviderRequestError(detail) from exc
+        else:
+            raise ProviderRequestError("LLM provider request retries exhausted")
         if response.usage is None:
             raise RuntimeError("LLM chat response omitted token usage; cost cannot be measured")
         self.usage.add_llm(response.usage.prompt_tokens, response.usage.completion_tokens)
@@ -73,17 +79,31 @@ class OpenAICompatibleProvider:
         return message.parsed
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        try:
-            async with self._request_gate:
-                response = await self.client.embeddings.create(
-                    model=self.embedding_model,
-                    input=texts,
-                )
-        except APIError as exc:
-            raise ProviderRequestError(
-                provider_error_detail(exc.body, str(exc))
-            ) from exc
+        for attempt in range(5):
+            try:
+                async with self._request_gate:
+                    response = await self.client.embeddings.create(
+                        model=self.embedding_model,
+                        input=texts,
+                    )
+                break
+            except APIError as exc:
+                detail = provider_error_detail(exc.body, str(exc))
+                if getattr(exc, "status_code", None) == 429 and attempt < 4:
+                    await asyncio.sleep(min(30, 10 * (2 ** attempt)))
+                    continue
+                raise ProviderRequestError(detail) from exc
+        else:
+            raise ProviderRequestError("Embedding provider request retries exhausted")
         if response.usage is None:
-            raise RuntimeError("Embedding response omitted token usage; cost cannot be measured")
-        self.usage.add_embedding(response.usage.prompt_tokens)
-        return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+            estimated_tokens = sum(max(1, (len(text) + 3) // 4) for text in texts)
+            self.usage.add_embedding(estimated_tokens)
+            self.usage.mark_embedding_usage_estimated()
+        else:
+            self.usage.add_embedding(response.usage.prompt_tokens)
+        indexed = [
+            (item.index if isinstance(item.index, int) else position, item.embedding)
+            for position, item in enumerate(response.data)
+        ]
+        indexed.sort(key=lambda pair: pair[0])
+        return [embedding for _, embedding in indexed]

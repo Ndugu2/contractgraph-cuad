@@ -1,5 +1,17 @@
 # Customer discovery log
 
+## Submission blocker status
+
+This project has no verified customer interviews or pilot commitments yet.
+Treat the following as required evidence, not completed product claims:
+
+| Evidence needed | Target | Status |
+|---|---|---|
+| Named legal operations or commercial counsel interview | 5 interviews | Not started |
+| Contract review time baseline | 100 real reviewer tasks | Not started |
+| 14-day paid or pilot commitment | 5 users, 100 contracts | Not started |
+| Pricing authorization | Budget owner confirmation | Not started |
+
 Do not record claims as evidence unless they name a real source and date.
 Conversations, surveys, letters of intent, and pilots all require separate
 evidence.

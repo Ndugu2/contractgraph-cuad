@@ -10,6 +10,7 @@ import {
   ChevronDown,
   CircleCheck,
   Clock3,
+  Database,
   FileText,
   GitBranch,
   Info,
@@ -50,6 +51,11 @@ const QUESTIONS = [
   "What happens if either party breaches?",
   "Which clauses impose confidentiality obligations?",
   "Which clauses relate to indemnification?",
+];
+const PROCUREMENT_QUESTIONS = [
+  "Which buyers have the highest total tender value, grouped by currency?",
+  "Which suppliers received the most awards?",
+  "How many releases are there by procurement method?",
 ];
 const API_UNAVAILABLE =
   "Cannot reach the ContractGraph API. Start it from the project folder with: uv run uvicorn contractgraph.server:app --reload --port 8000";
@@ -117,7 +123,10 @@ function App() {
   const [mobileChat, setMobileChat] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadedContract, setUploadedContract] = useState(false);
+  const [procurementDataset, setProcurementDataset] = useState(null);
   const fileRef = useRef(null);
+  const datasetFileRef = useRef(null);
+  const suggestedQuestions = procurementDataset ? PROCUREMENT_QUESTIONS : QUESTIONS;
 
   const askQuestion = (value) => {
     const selected = value || customQuestion.trim();
@@ -125,17 +134,38 @@ function App() {
     setQuestion(selected);
     setMobileChat(true);
     setSearching(true);
-    fetch("/api/review", {
+    fetch(procurementDataset ? "/api/dataset/ask" : "/api/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contract_name: contractName,
-        contract_text: contractText,
-        question: selected,
-      }),
+      body: JSON.stringify(procurementDataset
+        ? { question: selected }
+        : {
+            contract_name: contractName,
+            contract_text: contractText,
+            question: selected,
+          }),
     })
       .then((response) => readApiResponse(response, "Review"))
       .then((payload) => {
+        if (procurementDataset) {
+          const citedRows = payload.citations?.length
+            ? payload.citations
+            : (payload.rows || []).map((_, index) => index + 1);
+          setAnswer({
+            answer: payload.summary,
+            confidence: "Dataset analysis",
+            citation: `${citedRows.length} cited result row${citedRows.length === 1 ? "" : "s"}`,
+            passages: citedRows.map((number) => ({
+              title: `Result ${number}`,
+              text: JSON.stringify(payload.rows[number - 1]),
+              page: "Query result",
+              section: "Cited row",
+            })),
+            sql: payload.sql,
+            graphPath: [],
+          });
+          return;
+        }
         const spans = payload.answers || [];
         setAnswer({
           answer: spans.length
@@ -165,6 +195,38 @@ function App() {
       .finally(() => setSearching(false));
   };
 
+  const uploadDataset = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".tar.gz") && !file.name.toLowerCase().endsWith(".tgz")) {
+      setUploadError("Please upload a .tar.gz or .tgz procurement dataset archive.");
+      event.target.value = "";
+      return;
+    }
+    setUploadError("");
+    const form = new FormData();
+    form.append("file", file);
+    fetch("/api/dataset/upload", { method: "POST", body: form })
+      .then((response) => readApiResponse(response, "Dataset upload"))
+      .then((payload) => {
+        setProcurementDataset(payload);
+        setContractName("Uganda procurement dataset");
+        setContractText("");
+        setQuestion(PROCUREMENT_QUESTIONS[0]);
+        setAnswer({
+          answer: "Ask a question to summarize or compare procurement records.",
+          confidence: "Dataset ready",
+          citation: `${payload.total_records.toLocaleString()} records`,
+          passages: [],
+          graphPath: [],
+        });
+      })
+      .catch((error) => setUploadError(
+        error instanceof TypeError ? API_UNAVAILABLE : error.message
+      ))
+      .finally(() => { event.target.value = ""; });
+  };
+
   const uploadContract = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -181,6 +243,7 @@ function App() {
       fetch("/api/upload", { method: "POST", body: form })
         .then((response) => readApiResponse(response, "Upload"))
         .then((payload) => {
+          setProcurementDataset(null);
           setContractName(payload.contract_name);
           setContractText(payload.contract_text);
           setUploadedContract(true);
@@ -197,6 +260,7 @@ function App() {
           setUploadError("The selected file is empty.");
           return;
         }
+        setProcurementDataset(null);
         setContractName(file.name.replace(/\.[^.]+$/, ""));
         setContractText(text);
         setUploadedContract(true);
@@ -244,7 +308,11 @@ function App() {
             <button className="upload-button" onClick={() => fileRef.current?.click()}>
               <Upload size={16} /> Upload contract
             </button>
+            <button className="dataset-upload-button" onClick={() => datasetFileRef.current?.click()}>
+              <Database size={16} /> Upload dataset
+            </button>
             <input ref={fileRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,text/plain,text/markdown,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={uploadContract} />
+            <input ref={datasetFileRef} type="file" accept=".tar.gz,.tgz,application/gzip" hidden onChange={uploadDataset} />
             <button className="icon-button" aria-label="More options">
               <ChevronDown size={17} />
             </button>
@@ -255,21 +323,31 @@ function App() {
           <section className="document-panel">
             <div className="document-heading">
               <div>
-                <span className="eyebrow">COMMERCIAL AGREEMENT</span>
+                <span className="eyebrow">{procurementDataset ? "PROCUREMENT DATASET" : "COMMERCIAL AGREEMENT"}</span>
                 <h1>{contractName}</h1>
               </div>
-              <span className="status-pill"><BadgeCheck size={14} /> {uploadedContract ? "Loaded" : "Indexed"}</span>
+              <span className="status-pill"><BadgeCheck size={14} /> {procurementDataset ? `${procurementDataset.total_records.toLocaleString()} records` : uploadedContract ? "Loaded" : "Indexed"}</span>
             </div>
 
             <div className="document-toolbar">
               <button className="icon-button"><PanelLeft size={17} /></button>
-              <span>Page 1 of 1</span>
+              <span>{procurementDataset ? "Dataset overview" : "Page 1 of 1"}</span>
               <button className="text-button">More <ChevronDown size={14} /></button>
             </div>
 
             <article className="contract-page">
               {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
-              {uploadedContract ? (
+              {procurementDataset ? (
+                <div className="dataset-overview">
+                  <p className="contract-title">PROCUREMENT DATASET</p>
+                  <p>Records loaded for cross-table summaries and comparisons:</p>
+                  <ul>
+                    {Object.entries(procurementDataset.table_counts).map(([table, count]) => (
+                      <li key={table}><strong>{table}</strong><span>{count.toLocaleString()} rows</span></li>
+                    ))}
+                  </ul>
+                </div>
+              ) : uploadedContract ? (
                 <>
                   <p className="contract-title">{contractName.toUpperCase()}</p>
                   <pre className="uploaded-contract">{contractText}</pre>
@@ -328,7 +406,7 @@ function App() {
             </div>
 
             <div className="question-list">
-              {QUESTIONS.map((item) => (
+              {suggestedQuestions.map((item) => (
                 <button
                   key={item}
                   className={question === item ? "question-chip active" : "question-chip"}
@@ -344,8 +422,8 @@ function App() {
                 <div className="loading-state">
                   <div className="spinner" />
                   <div>
-                    <strong>Tracing the relationship graph</strong>
-                    <span>Retrieving connected clauses and sources...</span>
+                    <strong>{procurementDataset ? "Analyzing procurement data" : "Tracing the relationship graph"}</strong>
+                    <span>{procurementDataset ? "Querying records and preparing cited results..." : "Retrieving connected clauses and sources..."}</span>
                   </div>
                 </div>
               ) : (
@@ -356,6 +434,7 @@ function App() {
                   </div>
                   <h3>{question}</h3>
                   <p className="answer-text">{answer.answer}</p>
+                  {answer.sql && <pre className="query-sql">{answer.sql}</pre>}
                   <div className="source-divider"><span>SUPPORTING EVIDENCE</span></div>
                   <div className="evidence-list">
                     {answer.passages.map((passage, index) => (
@@ -363,7 +442,7 @@ function App() {
                         <div className="evidence-number">{index + 1}</div>
                         <div>
                           <strong>{passage.title}</strong>
-                          <p>{passage.text.length > 170 ? `${passage.text.slice(0, 170)}...` : passage.text}</p>
+                          <p>{!answer.sql && passage.text.length > 170 ? `${passage.text.slice(0, 170)}...` : passage.text}</p>
                           <span>{passage.page} · {passage.section}</span>
                         </div>
                         <ArrowUpRight size={15} />

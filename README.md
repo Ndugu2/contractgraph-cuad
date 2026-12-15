@@ -55,8 +55,9 @@ acceptable for your situation. The example uses `gemini-3.5-flash-lite`; free
 usage quotas vary by project and model, and the app reports Google's quota
 message if a limit is reached. With Gemini, graph extraction runs locally using
 spaCy when its English model is installed, otherwise a heuristic regex pass;
-Gemini is reserved for answer generation. This reduces API calls but may produce
-less-complete graph relationships than LLM-based extraction.
+Gemini is used for both graph extraction and answer generation in benchmark
+evaluation. Interactive Gemini reviews use local extraction and vector retrieval
+to reduce quota use.
 
 Before evaluating, verify local setup:
 
@@ -89,8 +90,11 @@ Do not use this setup for confidential contracts or production data.
 3. Choose the free plan and deploy. Open the Render service URL when its health
    check at `/api/health` succeeds.
 
-The free demo uses local heuristic graph extraction and Gemini for cited
-answers. Gemini's own free-tier quotas still apply.
+The free demo uses local heuristic graph extraction, Gemini embeddings to
+retrieve question-relevant passages, and Gemini for cited answers. It does not
+display heuristic relationship paths in this mode. Embedding and answer quotas
+both apply. The benchmark still evaluates graph retrieval separately against
+vector RAG.
 
 To test and run benchmark evaluation:
 
@@ -109,6 +113,25 @@ uv run contractgraph ask --contract .\my-contract.txt --question "What is the te
 The JSON response includes verbatim answer spans, their numbered evidence,
 extracted relation paths, measured latency, token usage, and estimated cost.
 
+### Procurement dataset analysis
+
+The demo can also analyze the Uganda releases archive as a multi-table dataset.
+Choose **Upload dataset** and select a `.tar.gz` or `.tgz` archive containing
+CSV tables under `full/`, including `main.csv`. The app imports the recognized
+release, award, contract, supplier, bid, party, and tender-lot tables into a
+temporary local SQLite database. Ask for summaries or comparisons, such as
+which buyers have the highest tender values by currency or which suppliers
+received the most awards. Results include the generated read-only SQL and
+numbered query-result citations.
+
+Dataset analysis requires the configured answer-model API key, but does not
+use HydraDB or embeddings. The archive is limited to 100 MiB compressed and
+400 MiB expanded; queries run for at most 8 seconds and return at most 50 rows.
+The generated SQL schema and returned query rows are sent to the configured
+LLM provider to produce the summary. Use this only when that data sharing is
+acceptable. The imported database is temporary and is removed when replaced or
+when the server stops.
+
 `make eval` evaluates the full 4,182-question test set and writes
 `results/cuad-evaluation.json`, including per-question citations, evidence,
 graph paths, token usage, cost, and latency. It makes live model and embedding
@@ -124,6 +147,21 @@ latency. It does not claim that graph retrieval beats vector RAG until the
 full test split has completed and produced results. CUAD tests clause
 identification, not cross-document conflict reasoning; the graph-path output
 is an auditable product feature, not by itself evidence of a benchmark gain.
+
+## Submission evidence status
+
+The rerunnable official-CUAD benchmark is implemented and has produced live
+smoke reports. A local 25-question smoke run is available at
+`results/smoke-25.json`: graph retrieval scored 0.70 AUPR versus 0.48 for
+vector RAG, while top-prediction accuracy was tied at 0.92. Graph retrieval
+averaged 3016 ms versus 4233 ms online for vector RAG in that sample, so
+latency and final accuracy claims must wait for the full test split.
+That local run used zero token prices in `.env`, so its cost fields are not
+meaningful and must not be reported as measured cost.
+
+The 25-question result is a smoke sample, not an official full-split result.
+Run `make eval` with the full test split and publish `results/cuad-evaluation.json`
+before making a submission accuracy claim.
 
 CUAD is distributed by The Atticus Project under CC BY 4.0. Cite the dataset
 paper: Hendrycks et al., *CUAD: An Expert-Annotated NLP Dataset for Legal
@@ -171,4 +209,5 @@ time saved and reviewer acceptance before scaling.
 **Market evidence status:** no interviews or pilot commitments are claimed.
 Use [docs/customer-discovery.md](docs/customer-discovery.md) to record source,
 date, role, pain, current workflow, willingness-to-pay evidence, and next
-commitment for every prospect conversation.
+commitment for every prospect conversation. Do not add these claims to a
+submission until a named source and dated evidence are recorded.

@@ -266,7 +266,10 @@ async def run_evaluation(
                 "cost_basis": (
                     "Provider-reported usage tokens; one-time graph extraction/vector "
                     "embedding cost is divided by evaluated question count. Prices are "
-                    "the explicit values supplied in the environment."
+                    "the explicit values supplied in the environment. "
+                    "If an embedding API omits usage metadata, embedding cost is "
+                    "estimated from input characters (approximately 4 characters "
+                    "per token) and this is marked in usage."
                 ),
                 "scoring": (
                     "Official CUAD IoU-style multi-span AUPR and precision at 80%/90% "

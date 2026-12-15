@@ -5,6 +5,7 @@ $stateDirectory = Join-Path $projectRoot ".hydradb"
 $tokenPath = Join-Path $stateDirectory "auth-token"
 
 New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $stateDirectory "store") -Force | Out-Null
 if (-not (Test-Path -LiteralPath $tokenPath)) {
     [System.IO.File]::WriteAllText(
         $tokenPath,
