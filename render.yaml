@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: contractgraph-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: HYDRADB_URI
+        value: bolt://127.0.0.1:7687
+      - key: HYDRADB_USER
+        value: neo4j
+      - key: HYDRADB_TOKEN
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

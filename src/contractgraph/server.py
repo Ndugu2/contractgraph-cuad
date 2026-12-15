@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from openai import APIError
 from pydantic import BaseModel, Field
 from selfgraph.errors import ExtractionError
@@ -61,3 +65,11 @@ async def review(request: ReviewRequest) -> dict:
         raise HTTPException(
             status_code=502, detail=f"AI provider request failed: {detail}"
         ) from exc
+
+
+frontend_dir = os.environ.get("CONTRACTGRAPH_FRONTEND_DIR", "").strip()
+if frontend_dir:
+    static_dir = Path(frontend_dir)
+    if not static_dir.is_dir():
+        raise RuntimeError(f"Frontend build directory does not exist: {static_dir}")
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
