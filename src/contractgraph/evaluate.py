@@ -175,13 +175,17 @@ async def run_evaluation(
 
         predictions: dict[str, dict[str, list[dict[str, Any]]]] = {
             "contractgraph": {},
+            "graph_without_paths": {},
             "vector_rag": {},
         }
         gold = {question.question_id: question.answers for question in questions}
         evidence_by_question: dict[str, dict[str, Any]] = {}
-        latencies: dict[str, list[float]] = {"contractgraph": [], "vector_rag": []}
+        latencies: dict[str, list[float]] = {
+            "contractgraph": [], "graph_without_paths": [], "vector_rag": []
+        }
         runtime_usage: dict[str, Usage] = {
             "contractgraph": Usage(),
+            "graph_without_paths": Usage(),
             "vector_rag": Usage(),
         }
 
@@ -191,13 +195,28 @@ async def run_evaluation(
             graph_evidence, graph_path = await graph_retrieve(
                 graphs[question.contract_title], question
             )
-            graph_spans = await answer(provider, question, graph_evidence)
+            graph_spans = await answer(
+                provider, question, graph_evidence, relationship_path=graph_path
+            )
             graph_latency = (time.perf_counter() - started) * 1000
             latencies["contractgraph"].append(graph_latency)
             graph_usage = usage.since(graph_before)
             runtime_usage["contractgraph"] = runtime_usage["contractgraph"] + graph_usage
             predictions["contractgraph"][question.question_id] = candidate_predictions(
                 graph_spans
+            )
+
+            ablation_before = usage.snapshot()
+            ablation_started = time.perf_counter()
+            ablation_spans = await answer(provider, question, graph_evidence)
+            ablation_latency = (time.perf_counter() - ablation_started) * 1000
+            latencies["graph_without_paths"].append(ablation_latency)
+            ablation_usage = usage.since(ablation_before)
+            runtime_usage["graph_without_paths"] = (
+                runtime_usage["graph_without_paths"] + ablation_usage
+            )
+            predictions["graph_without_paths"][question.question_id] = (
+                candidate_predictions(ablation_spans)
             )
 
             vector_before = usage.snapshot()
@@ -229,6 +248,18 @@ async def run_evaluation(
                         + _cost(graph_index_usage, rates) / len(questions)
                     ),
                 },
+                "graph_without_paths": {
+                    "spans": [span.model_dump() for span in ablation_spans],
+                    "evidence": graph_evidence,
+                    "path": [],
+                    "latency_ms": ablation_latency,
+                    "usage": ablation_usage.as_dict(),
+                    "runtime_cost_usd": _cost(ablation_usage, rates),
+                    "amortized_cost_usd": (
+                        _cost(ablation_usage, rates)
+                        + _cost(graph_index_usage, rates) / len(questions)
+                    ),
+                },
                 "vector_rag": {
                     "spans": [span.model_dump() for span in vector_spans],
                     "evidence": vector_evidence,
@@ -256,6 +287,11 @@ async def run_evaluation(
                 "embedding_model": config.embedding_model,
                 "top_k": 8,
                 "max_evidence_words_per_question": 3200,
+                "chunk_words": 400,
+                "chunk_overlap_words": 60,
+                "graph_depth": 3,
+                "graph_max_nodes": 100,
+                "graph_extraction": config.graph_extraction,
                 "same_contract_scope": True,
                 "indexed_text_excludes_gold_annotations": True,
                 "pricing_usd_per_million_tokens": {
@@ -271,6 +307,7 @@ async def run_evaluation(
                     "estimated from input characters (approximately 4 characters "
                     "per token) and this is marked in usage."
                 ),
+                "cost_rates_source": "Explicit environment configuration; verify against provider pricing on evaluation date.",
                 "scoring": (
                     "Official CUAD IoU-style multi-span AUPR and precision at 80%/90% "
                     "recall, plus top-prediction accuracy at the official 0.5 Jaccard "
@@ -286,6 +323,16 @@ async def run_evaluation(
                     graph_index_usage,
                     graph_index_ms,
                     latencies["contractgraph"],
+                    rates,
+                    len(questions),
+                ),
+                "graph_without_paths": _system_summary(
+                    predictions["graph_without_paths"],
+                    gold,
+                    runtime_usage["graph_without_paths"],
+                    graph_index_usage,
+                    graph_index_ms,
+                    latencies["graph_without_paths"],
                     rates,
                     len(questions),
                 ),
@@ -340,6 +387,22 @@ async def run_evaluation(
                     ),
                 },
             ),
+            "path_ablation": {
+                "same_graph_retrieved_evidence": True,
+                "same_answer_model": True,
+                "paths_in_prompt": {
+                    "contractgraph": True,
+                    "graph_without_paths": False,
+                },
+                "top_prediction_accuracy_delta": (
+                    top_prediction_accuracy(gold, predictions["contractgraph"])
+                    - top_prediction_accuracy(gold, predictions["graph_without_paths"])
+                ),
+                "aupr_delta": (
+                    official_cuad_metrics(gold, predictions["contractgraph"])["aupr"]
+                    - official_cuad_metrics(gold, predictions["graph_without_paths"])["aupr"]
+                ),
+            },
             "graph_work": _graph_work_report(evidence_by_question),
             "answers": evidence_by_question,
         }

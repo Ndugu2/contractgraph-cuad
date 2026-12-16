@@ -19,6 +19,74 @@ def test_review_contract_text_rejects_empty_input():
         asyncio.run(review_contract_text("   ", "agreement.txt", "What is the term?"))
 
 
+def test_gemini_review_uses_vector_evidence_without_graph_path(monkeypatch):
+    class FakeStore:
+        async def close(self):
+            pass
+
+    class FakeProvider:
+        def __init__(self, *, usage, **_kwargs):
+            self.usage = usage
+
+    config = EngineConfig(
+        uri="bolt://localhost:7687",
+        username="neo4j",
+        token="local-token",
+        api_key="test-key",
+        answer_model="answer-model",
+        embedding_model="embedding-model",
+        rates=None,
+        graph_extraction="spacy",
+        interactive_retrieval="vector",
+    )
+    expected_evidence = [
+        {"index": 1, "source_id": "agreement.txt::chunk-0000", "text": "30 days"}
+    ]
+
+    async def index_graph(_store, _provider, contracts, passages_by_contract, *, extraction):
+        assert contracts[0].title == "agreement.txt"
+        assert passages_by_contract["agreement.txt"][0].text
+        assert extraction == "spacy"
+        return {"agreement.txt": object()}, 1.0
+
+    async def embed_passages(_provider, passages):
+        assert passages[0].contract_title == "agreement.txt"
+        return {"agreement.txt": np.ones((1, 2), dtype=np.float32)}, 2.0
+
+    async def vector_retrieve(_provider, question, passages, vectors):
+        assert question.question == "What is the termination notice?"
+        assert passages[0].contract_title == "agreement.txt"
+        assert vectors.shape == (1, 2)
+        return expected_evidence
+
+    async def graph_retrieve(*_args):
+        raise AssertionError("Gemini interactive reviews should use vector retrieval")
+
+    async def answer(_provider, _question, evidence):
+        assert evidence == expected_evidence
+        return [ClauseSpan(text="30 days", confidence=0.9, citations=[1])]
+
+    monkeypatch.setattr("contractgraph.app.OpenAICompatibleProvider", FakeProvider)
+    monkeypatch.setattr("contractgraph.app.make_store", lambda _config: FakeStore())
+    monkeypatch.setattr("contractgraph.app.index_graph", index_graph)
+    monkeypatch.setattr("contractgraph.app.embed_passages", embed_passages)
+    monkeypatch.setattr("contractgraph.app.vector_retrieve", vector_retrieve)
+    monkeypatch.setattr("contractgraph.app.graph_retrieve", graph_retrieve)
+    monkeypatch.setattr("contractgraph.app.answer", answer)
+
+    result = asyncio.run(
+        review_contract_text(
+            "Either party may terminate with 30 days notice.",
+            "agreement.txt",
+            "What is the termination notice?",
+            config=config,
+        )
+    )
+
+    assert result["evidence"] == expected_evidence
+    assert result["graph_path"] == []
+
+
 def test_extract_text_supports_plain_text_formats():
     assert extract_text("contract.txt", b"Term: 12 months") == "Term: 12 months"
     assert extract_text("contract.md", b"# Term\n12 months") == "# Term\n12 months"
@@ -191,9 +259,11 @@ def test_report_amortizes_index_cost_and_records_per_question_evidence(
             }
         ]
 
-    async def answer(provider, question, evidence):
+    async def answer(provider, question, evidence, relationship_path=None):
         assert question.question == "Highlight the contract term."
         assert evidence
+        if relationship_path is not None:
+            assert relationship_path == ["Agreement -[HAS_TERM]-> Two years"]
         provider.usage.add_llm(100, 20)
         return [ClauseSpan(text="two years", confidence=0.9, citations=[1])]
 

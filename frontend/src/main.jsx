@@ -57,6 +57,11 @@ const PROCUREMENT_QUESTIONS = [
   "Which suppliers received the most awards?",
   "How many releases are there by procurement method?",
 ];
+const HISTORY_QUESTIONS = [
+  "What changed in the termination terms?",
+  "Which version has the latest effective terms?",
+  "Which obligations changed between versions?",
+];
 const API_UNAVAILABLE =
   "Cannot reach the ContractGraph API. Start it from the project folder with: uv run uvicorn contractgraph.server:app --reload --port 8000";
 
@@ -124,21 +129,34 @@ function App() {
   const [uploadError, setUploadError] = useState("");
   const [uploadedContract, setUploadedContract] = useState(false);
   const [procurementDataset, setProcurementDataset] = useState(null);
+  const [revisions, setRevisions] = useState([]);
   const fileRef = useRef(null);
   const datasetFileRef = useRef(null);
-  const suggestedQuestions = procurementDataset ? PROCUREMENT_QUESTIONS : QUESTIONS;
+  const revisionsFileRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const suggestedQuestions = procurementDataset
+    ? PROCUREMENT_QUESTIONS
+    : revisions.length >= 2 ? HISTORY_QUESTIONS : QUESTIONS;
 
   const askQuestion = (value) => {
     const selected = value || customQuestion.trim();
     if (!selected) return;
+    if (revisions.length >= 2 && revisions.some((item) => !item.effective_date)) {
+      setUploadError("Add an effective date for every document before comparing versions.");
+      return;
+    }
+    const requestId = ++requestIdRef.current;
     setQuestion(selected);
     setMobileChat(true);
     setSearching(true);
-    fetch(procurementDataset ? "/api/dataset/ask" : "/api/review", {
+    const reviewingHistory = revisions.length >= 2 && !procurementDataset;
+    fetch(procurementDataset ? "/api/dataset/ask" : reviewingHistory ? "/api/review/history" : "/api/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(procurementDataset
         ? { question: selected }
+        : reviewingHistory
+        ? { question: selected, documents: revisions }
         : {
             contract_name: contractName,
             contract_text: contractText,
@@ -147,6 +165,24 @@ function App() {
     })
       .then((response) => readApiResponse(response, "Review"))
       .then((payload) => {
+        if (requestId !== requestIdRef.current) return;
+        if (reviewingHistory) {
+          const changes = payload.changes || [];
+          setAnswer({
+            answer: payload.answer,
+            confidence: "Version comparison",
+            citation: `${changes.length} cited finding${changes.length === 1 ? "" : "s"}`,
+            claims: changes,
+            passages: (payload.evidence || []).slice(0, 8).map((item, index) => ({
+              title: `Evidence ${item.index || index + 1}`,
+              text: item.text,
+              page: "Dated document",
+              section: item.kind || "Clause",
+            })),
+            graphPath: payload.graph_path || [],
+          });
+          return;
+        }
         if (procurementDataset) {
           const citedRows = payload.citations?.length
             ? payload.citations
@@ -183,6 +219,7 @@ function App() {
         });
       })
       .catch((error) => {
+        if (requestId !== requestIdRef.current) return;
         const apiUnavailable = error instanceof TypeError;
         setAnswer({
           answer: apiUnavailable ? API_UNAVAILABLE : error.message,
@@ -192,12 +229,16 @@ function App() {
           graphPath: [],
         });
       })
-      .finally(() => setSearching(false));
+      .finally(() => {
+        if (requestId === requestIdRef.current) setSearching(false);
+      });
   };
 
   const uploadDataset = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    requestIdRef.current += 1;
+    setSearching(false);
     if (!file.name.toLowerCase().endsWith(".tar.gz") && !file.name.toLowerCase().endsWith(".tgz")) {
       setUploadError("Please upload a .tar.gz or .tgz procurement dataset archive.");
       event.target.value = "";
@@ -209,6 +250,7 @@ function App() {
     fetch("/api/dataset/upload", { method: "POST", body: form })
       .then((response) => readApiResponse(response, "Dataset upload"))
       .then((payload) => {
+        setRevisions([]);
         setProcurementDataset(payload);
         setContractName("Uganda procurement dataset");
         setContractText("");
@@ -230,6 +272,8 @@ function App() {
   const uploadContract = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    requestIdRef.current += 1;
+    setSearching(false);
     const extension = file.name.split(".").pop()?.toLowerCase();
     if (!["txt", "md", "pdf", "doc", "docx"].includes(extension)) {
       setUploadError("Please upload a .txt, .md, .pdf, .doc, or .docx file.");
@@ -243,6 +287,7 @@ function App() {
       fetch("/api/upload", { method: "POST", body: form })
         .then((response) => readApiResponse(response, "Upload"))
         .then((payload) => {
+          setRevisions([]);
           setProcurementDataset(null);
           setContractName(payload.contract_name);
           setContractText(payload.contract_text);
@@ -261,12 +306,67 @@ function App() {
           return;
         }
         setProcurementDataset(null);
+        setRevisions([]);
         setContractName(file.name.replace(/\.[^.]+$/, ""));
         setContractText(text);
         setUploadedContract(true);
       })
       .catch(() => setUploadError("The selected file could not be read."));
     event.target.value = "";
+  };
+
+  const uploadRevisions = async (event) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    requestIdRef.current += 1;
+    setSearching(false);
+    if (revisions.length + files.length > 12) {
+      setUploadError("A history can contain at most 12 documents.");
+      event.target.value = "";
+      return;
+    }
+    setUploadError("");
+    try {
+      const loaded = await Promise.all(files.map(async (file) => {
+        const extension = file.name.split(".").pop()?.toLowerCase();
+        if (!["txt", "md", "pdf", "doc", "docx"].includes(extension)) {
+          throw new Error("History documents must be .txt, .md, .pdf, .doc, or .docx files.");
+        }
+        let text;
+        if (["pdf", "doc", "docx"].includes(extension)) {
+          const form = new FormData();
+          form.append("file", file);
+          const response = await fetch("/api/upload", { method: "POST", body: form });
+          const payload = await readApiResponse(response, "Upload");
+          text = payload.contract_text;
+        } else {
+          text = await file.text();
+        }
+        if (!text.trim()) throw new Error(`${file.name} contains no readable text.`);
+        return {
+          name: file.name,
+          effective_date: "",
+          text,
+        };
+      }));
+      setProcurementDataset(null);
+      setRevisions((current) => [...current, ...loaded]);
+      setContractName("Contract history");
+      setContractText("");
+      setUploadedContract(true);
+      setQuestion("What changed in these dated versions?");
+      setAnswer({
+        answer: "Add each document’s effective date, then ask what changed.",
+        confidence: "History ready",
+        citation: `${revisions.length + loaded.length} documents`,
+        passages: [],
+        graphPath: [],
+      });
+    } catch (error) {
+      setUploadError(error instanceof TypeError ? API_UNAVAILABLE : error.message);
+    } finally {
+      event.target.value = "";
+    }
   };
 
   return (
@@ -308,10 +408,14 @@ function App() {
             <button className="upload-button" onClick={() => fileRef.current?.click()}>
               <Upload size={16} /> Upload contract
             </button>
+            <button className="dataset-upload-button" onClick={() => revisionsFileRef.current?.click()}>
+              <GitBranch size={16} /> Add revisions
+            </button>
             <button className="dataset-upload-button" onClick={() => datasetFileRef.current?.click()}>
               <Database size={16} /> Upload dataset
             </button>
             <input ref={fileRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,text/plain,text/markdown,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={uploadContract} />
+            <input ref={revisionsFileRef} type="file" multiple accept=".txt,.md,.pdf,.doc,.docx,text/plain,text/markdown,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={uploadRevisions} />
             <input ref={datasetFileRef} type="file" accept=".tar.gz,.tgz,application/gzip" hidden onChange={uploadDataset} />
             <button className="icon-button" aria-label="More options">
               <ChevronDown size={17} />
@@ -337,7 +441,29 @@ function App() {
 
             <article className="contract-page">
               {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
-              {procurementDataset ? (
+              {revisions.length ? (
+                <div className="revision-overview">
+                  <p className="contract-title">DATED DOCUMENT HISTORY</p>
+                  <p>Documents are indexed together in one graph. Set each effective date to compare the versions in order.</p>
+                  <ol>
+                    {revisions.map((revision, index) => (
+                      <li key={`${revision.name}-${index}`}>
+                        <div><strong>{revision.name}</strong><span>{revision.text.length.toLocaleString()} characters</span></div>
+                        <label>
+                          <span>Effective date</span>
+                          <input
+                            type="date"
+                            value={revision.effective_date}
+                            onChange={(event) => setRevisions((current) => current.map((item, itemIndex) => (
+                              itemIndex === index ? { ...item, effective_date: event.target.value } : item
+                            )))}
+                          />
+                        </label>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : procurementDataset ? (
                 <div className="dataset-overview">
                   <p className="contract-title">PROCUREMENT DATASET</p>
                   <p>Records loaded for cross-table summaries and comparisons:</p>
@@ -434,6 +560,16 @@ function App() {
                   </div>
                   <h3>{question}</h3>
                   <p className="answer-text">{answer.answer}</p>
+                  {answer.claims?.length > 0 && (
+                    <ul className="history-claims">
+                      {answer.claims.map((claim, index) => (
+                        <li key={`${claim.text}-${index}`}>
+                          <span>{claim.text}</span>
+                          <small>Sources {claim.citations.map((number) => `[${number}]`).join(" ")}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {answer.sql && <pre className="query-sql">{answer.sql}</pre>}
                   <div className="source-divider"><span>SUPPORTING EVIDENCE</span></div>
                   <div className="evidence-list">

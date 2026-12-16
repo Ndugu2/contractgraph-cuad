@@ -113,6 +113,17 @@ uv run contractgraph ask --contract .\my-contract.txt --question "What is the te
 The JSON response includes verbatim answer spans, their numbered evidence,
 extracted relation paths, measured latency, token usage, and estimated cost.
 
+To compare amendments or contract versions, choose **Add revisions** and upload
+two or more related files. Enter the effective date for each version, then ask
+what changed or which terms remain in force. The service indexes the dated files
+together in one request-scoped SelfGraph on HydraDB, labels every passage with
+its source filename and effective date, and stamps extracted facts with that
+effective date. It retrieves the graph as of the earliest and latest dates, then
+returns findings with numbered evidence citations and relationship paths.
+History comparisons accept up to 12 files in `.txt`, `.md`, `.pdf`, `.docx`, or
+`.doc` format. Each query gets an isolated graph namespace; the app does not yet
+provide matter-level persistence or automatic namespace cleanup.
+
 ### Procurement dataset analysis
 
 The demo can also analyze the Uganda releases archive as a multi-table dataset.
@@ -143,10 +154,13 @@ usage from a response.
 ## What the comparison can establish
 
 The report measures CUAD clause extraction performance, evidence, cost, and
-latency. It does not claim that graph retrieval beats vector RAG until the
-full test split has completed and produced results. CUAD tests clause
-identification, not cross-document conflict reasoning; the graph-path output
-is an auditable product feature, not by itself evidence of a benchmark gain.
+latency. The graph answer receives retrieved relation paths as navigation
+hints; the vector answer does not. This tests whether graph navigation helps
+answer from evidence, but it is not a controlled ablation because retrieval and
+context differ. CUAD tests clause identification, not cross-document conflict
+reasoning. A positive CUAD result alone does not prove graph-specific
+reasoning. Use per-question output to verify any graph-correct/vector-wrong
+example against gold labels and cited source text before presenting it.
 
 ## Submission evidence status
 
@@ -160,8 +174,12 @@ That local run used zero token prices in `.env`, so its cost fields are not
 meaningful and must not be reported as measured cost.
 
 The 25-question result is a smoke sample, not an official full-split result.
-Run `make eval` with the full test split and publish `results/cuad-evaluation.json`
-before making a submission accuracy claim.
+Run `make eval` with current nonzero rates for all three token classes; publish
+`results/cuad-evaluation.json` and identify its exact models, rates, question
+count, and date before making accuracy or cost claims. The report records
+chunking, retrieval settings, extraction mode, and configured rates. The
+benchmark answer includes graph paths as navigation hints; see the caveat
+above when interpreting any observed difference.
 
 CUAD is distributed by The Atticus Project under CC BY 4.0. Cite the dataset
 paper: Hendrycks et al., *CUAD: An Expert-Annotated NLP Dataset for Legal

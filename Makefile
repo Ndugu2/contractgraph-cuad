@@ -1,8 +1,4 @@
-ifeq ($(OS),Windows_NT)
-PYTHON ?= .venv/Scripts/python.exe
-else
-PYTHON ?= .venv/bin/python
-endif
+PYTHON ?= uv run python
 
 .PHONY: eval smoke test preflight
 

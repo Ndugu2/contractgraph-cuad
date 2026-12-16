@@ -12,7 +12,7 @@ from openai import APIError
 from pydantic import BaseModel, Field
 from selfgraph.errors import ExtractionError
 
-from .app import review_contract_text
+from .app import review_contract_text, review_document_set
 from .extraction import extract_text
 from .llm import ProviderRequestError, provider_error_detail
 from .procurement import (
@@ -24,12 +24,23 @@ from .procurement import (
 
 
 class ReviewRequest(BaseModel):
-    contract_name: str = Field(default="Uploaded contract")
-    contract_text: str
-    question: str
+    contract_name: str = Field(default="Uploaded contract", max_length=255)
+    contract_text: str = Field(min_length=1, max_length=1_000_000)
+    question: str = Field(min_length=1, max_length=2_000)
 
 
 class DatasetQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class ContractRevision(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    effective_date: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=1_000_000)
+
+
+class DocumentHistoryRequest(BaseModel):
+    documents: list[ContractRevision] = Field(min_length=2, max_length=12)
     question: str = Field(min_length=1, max_length=2000)
 
 
@@ -119,6 +130,24 @@ async def review(request: ReviewRequest) -> dict:
         return await review_contract_text(
             request.contract_text,
             request.contract_name,
+            request.question,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ExtractionError, ProviderRequestError, APIError) as exc:
+        detail = str(exc)
+        if isinstance(exc, APIError):
+            detail = provider_error_detail(exc.body, detail)
+        raise HTTPException(
+            status_code=502, detail=f"AI provider request failed: {detail}"
+        ) from exc
+
+
+@app.post("/api/review/history")
+async def review_history(request: DocumentHistoryRequest) -> dict:
+    try:
+        return await review_document_set(
+            [document.model_dump() for document in request.documents],
             request.question,
         )
     except ValueError as exc:
